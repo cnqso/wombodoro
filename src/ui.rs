@@ -5,6 +5,7 @@ use ratatui::{
     widgets::{Block, Borders, Clear, Paragraph},
     Frame,
 };
+use unicode_width::UnicodeWidthStr;
 
 use crate::animation::{Animation, RenderMode};
 use crate::timer::{Phase, Timer, TimerConfig};
@@ -130,7 +131,7 @@ fn draw_header(f: &mut Frame, timer: &Timer, area: Rect, volume: f32, vol_flash:
         .constraints([Constraint::Fill(1), Constraint::Length(7), Constraint::Fill(1)])
         .split(area);
 
-    let dim = Color::Rgb(70, 70, 70);
+    let dim = Color::Rgb(110, 110, 110);
     let bracket = |lit: bool| Style::default().fg(if lit { Color::White } else { dim });
     let left = Line::from(vec![
         Span::styled(phase_str, Style::default().fg(color).add_modifier(Modifier::BOLD)),
@@ -167,7 +168,7 @@ fn draw_header(f: &mut Frame, timer: &Timer, area: Rect, volume: f32, vol_flash:
         let goal_color = if today_mins >= daily_goal_mins {
             Color::Rgb(100, 180, 100)
         } else {
-            Color::Rgb(70, 70, 70)
+            Color::Rgb(110, 110, 110)
         };
         spans.push(Span::styled(
             format!("{}m/{}m  ", today_mins, daily_goal_mins),
@@ -193,7 +194,7 @@ fn draw_progress(f: &mut Frame, timer: &Timer, anim: &Animation, bar_mode: Rende
         .constraints([Constraint::Length(ver_width), Constraint::Min(0), Constraint::Length(hint_width)])
         .split(area);
 
-    let dim = Style::default().fg(Color::Rgb(60, 60, 60));
+    let dim = Style::default().fg(Color::Rgb(110, 110, 110));
     f.render_widget(Paragraph::new(Span::styled(version, dim)), cols[0]);
     f.render_widget(Paragraph::new(Span::styled(hint, dim)), cols[2]);
 
@@ -259,7 +260,7 @@ fn draw_edit(f: &mut Frame, es: &EditState, area: Rect, startup: bool) {
     let y = area.y + area.height.saturating_sub(h) / 2;
     let popup = Rect { x, y, width: w.min(area.width), height: h.min(area.height) };
 
-    let hint_dim  = Style::default().fg(Color::Rgb(60, 60, 60));
+    let hint_dim  = Style::default().fg(Color::Rgb(110, 110, 110));
     let arrow_sty = Style::default().fg(Color::Yellow);
     let bot_hint  = if startup { "  Enter: start" } else { "  Enter: apply  Esc: cancel" };
 
@@ -348,7 +349,7 @@ fn draw_edit(f: &mut Frame, es: &EditState, area: Rect, startup: bool) {
     f.render_widget(Clear, popup);
     f.render_widget(
         Paragraph::new(lines)
-            .block(Block::default().borders(Borders::ALL).border_style(Style::default().fg(Color::DarkGray)).title(title)),
+            .block(Block::default().borders(Borders::ALL).border_style(Style::default().fg(Color::Rgb(150, 150, 150))).title(title)),
         popup,
     );
 }
@@ -372,7 +373,7 @@ fn draw_label_input(f: &mut Frame, ls: &LabelState, area: Rect) {
     f.render_widget(Clear, popup);
     f.render_widget(
         Paragraph::new(line)
-            .block(Block::default().borders(Borders::ALL).border_style(Style::default().fg(Color::DarkGray)).title(" task label ").title_bottom(Line::from(Span::styled(" Esc/Enter ", Style::default().fg(Color::Rgb(60, 60, 60)))).right_aligned())),
+            .block(Block::default().borders(Borders::ALL).border_style(Style::default().fg(Color::Rgb(150, 150, 150))).title(" task label ").title_bottom(Line::from(Span::styled(" Esc/Enter ", Style::default().fg(Color::Rgb(110, 110, 110)))).right_aligned())),
         popup,
     );
 }
@@ -408,7 +409,7 @@ fn draw_help(f: &mut Frame, area: Rect) {
     f.render_widget(Clear, popup);
     f.render_widget(
         Paragraph::new(lines)
-            .block(Block::default().borders(Borders::ALL).border_style(Style::default().fg(Color::DarkGray))),
+            .block(Block::default().borders(Borders::ALL).border_style(Style::default().fg(Color::Rgb(150, 150, 150)))),
         popup,
     );
 }
@@ -427,9 +428,9 @@ fn draw_update_notice(f: &mut Frame, area: Rect, version: &str) {
             .block(
                 Block::default()
                     .borders(Borders::ALL)
-                    .border_style(Style::default().fg(Color::Rgb(80, 80, 80)))
+                    .border_style(Style::default().fg(Color::Rgb(150, 150, 150)))
                     .title_bottom(
-                        Line::from(Span::styled(" any key to dismiss ", Style::default().fg(Color::Rgb(60, 60, 60))))
+                        Line::from(Span::styled(" any key to dismiss ", Style::default().fg(Color::Rgb(110, 110, 110))))
                             .right_aligned(),
                     ),
             ),
@@ -464,7 +465,7 @@ fn draw_endless_help(f: &mut Frame, area: Rect) {
     f.render_widget(Clear, popup);
     f.render_widget(
         Paragraph::new(lines)
-            .block(Block::default().borders(Borders::ALL).border_style(Style::default().fg(Color::DarkGray))),
+            .block(Block::default().borders(Borders::ALL).border_style(Style::default().fg(Color::Rgb(150, 150, 150)))),
         popup,
     );
 }
@@ -483,7 +484,7 @@ fn draw_endless_volume(f: &mut Frame, area: Rect, volume: f32, going_up: bool, m
     f.render_widget(Clear, popup);
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(msg, Style::default().fg(Color::White))))
-            .block(Block::default().borders(Borders::ALL).border_style(Style::default().fg(Color::Rgb(80, 80, 80)))),
+            .block(Block::default().borders(Borders::ALL).border_style(Style::default().fg(Color::Rgb(150, 150, 150)))),
         popup,
     );
 }
@@ -495,7 +496,7 @@ fn draw_config_warnings(f: &mut Frame, area: Rect, warnings: &[String]) {
     let y = area.y + area.height.saturating_sub(h) / 2;
     let popup = Rect { x, y, width: w.min(area.width), height: h };
 
-    let dim = Style::default().fg(Color::Rgb(60, 60, 60));
+    let dim = Style::default().fg(Color::Rgb(110, 110, 110));
     let mut lines: Vec<Line> = warnings.iter().map(|w| {
         Line::from(Span::styled(format!("  {}", w), Style::default().fg(Color::Yellow)))
     }).collect();
@@ -507,7 +508,7 @@ fn draw_config_warnings(f: &mut Frame, area: Rect, warnings: &[String]) {
             .block(
                 Block::default()
                     .borders(Borders::ALL)
-                    .border_style(Style::default().fg(Color::Rgb(80, 80, 80)))
+                    .border_style(Style::default().fg(Color::Rgb(150, 150, 150)))
                     .title(" config warning ")
                     .title_bottom(
                         Line::from(Span::styled(" any key to dismiss ", dim)).right_aligned(),
@@ -525,7 +526,7 @@ fn draw_profile_picker(f: &mut Frame, pp: &ProfilePickerState, area: Rect) {
     let y = area.y + area.height.saturating_sub(h) / 2;
     let popup = Rect { x, y, width: w.min(area.width), height: h };
 
-    let hint_dim = Style::default().fg(Color::Rgb(60, 60, 60));
+    let hint_dim = Style::default().fg(Color::Rgb(110, 110, 110));
     let mut lines: Vec<Line> = vec![Line::from(Span::raw(""))];
 
     for (i, (name, desc, _)) in pp.entries.iter().enumerate() {
@@ -560,15 +561,15 @@ fn draw_profile_picker(f: &mut Frame, pp: &ProfilePickerState, area: Rect) {
     f.render_widget(Clear, popup);
     f.render_widget(
         Paragraph::new(lines)
-            .block(Block::default().borders(Borders::ALL).border_style(Style::default().fg(Color::DarkGray)).title(" tomodoro ")),
+            .block(Block::default().borders(Borders::ALL).border_style(Style::default().fg(Color::Rgb(150, 150, 150))).title(" tomodoro ")),
         popup,
     );
 }
 
 fn draw_fortune(f: &mut Frame, area: Rect, text: &str, scroll: usize) {
-    let w = area.width.saturating_sub(8).max(20);
-    let content_w = w.saturating_sub(4) as usize; // border(2) + padding(2)
-    let dim = Style::default().fg(Color::Rgb(60, 60, 60));
+    let w = area.width.saturating_sub(8).max(20).min(area.width);
+    let content_w = w.saturating_sub(6) as usize; // border(2) + padding(2+2)
+    let dim = Style::default().fg(Color::Rgb(110, 110, 110));
 
     let rendered: Vec<Line> = wrap_text(text, content_w)
         .into_iter()
@@ -576,7 +577,7 @@ fn draw_fortune(f: &mut Frame, area: Rect, text: &str, scroll: usize) {
         .collect();
 
     let max_h = (area.height / 3).max(6).min(area.height);
-    let h = (rendered.len() as u16 + 2).min(max_h);
+    let h = (rendered.len() as u16 + 2).min(max_h).min(area.height);
     let visible_rows = h.saturating_sub(2) as usize;
     let x = area.x + area.width.saturating_sub(w) / 2;
     let y = area.y + area.height.saturating_sub(h) / 2;
@@ -598,9 +599,8 @@ fn draw_fortune(f: &mut Frame, area: Rect, text: &str, scroll: usize) {
         Paragraph::new(display)
             .block(
                 Block::default()
-                    .style(Style::default().bg(Color::Black))
                     .borders(Borders::ALL)
-                    .border_style(Style::default().fg(Color::Rgb(80, 80, 80)))
+                    .border_style(Style::default().fg(Color::Rgb(150, 150, 150)))
                     .title(" fortune ")
                     .title_bottom(Line::from(Span::styled(scroll_hint, dim)).right_aligned()),
             ),
@@ -610,7 +610,7 @@ fn draw_fortune(f: &mut Frame, area: Rect, text: &str, scroll: usize) {
 
 pub fn whats_new_max_scroll(lines: &[String], term_width: u16, term_height: u16) -> usize {
     let w = term_width.saturating_sub(8).max(20);
-    let content_w = w.saturating_sub(6) as usize;
+    let content_w = w.saturating_sub(8) as usize; // border(2) + padding(2+2) + bullet-indent(2)
     let mut rendered_count = 0usize;
     for line in lines {
         let trimmed = line.trim_start();
@@ -629,9 +629,9 @@ pub fn whats_new_max_scroll(lines: &[String], term_width: u16, term_height: u16)
 }
 
 fn draw_whats_new(f: &mut Frame, area: Rect, lines: &[String], scroll: usize) {
-    let w = area.width.saturating_sub(8).max(20);
-    let content_w = w.saturating_sub(6) as usize; // border(2) + padding(2) + bullet-indent(2)
-    let dim = Style::default().fg(Color::Rgb(60, 60, 60));
+    let w = area.width.saturating_sub(8).max(20).min(area.width);
+    let content_w = w.saturating_sub(8) as usize; // border(2) + padding(2+2) + bullet-indent(2)
+    let dim = Style::default().fg(Color::Rgb(110, 110, 110));
 
     let mut rendered: Vec<Line> = Vec::new();
     for line in lines {
@@ -659,7 +659,7 @@ fn draw_whats_new(f: &mut Frame, area: Rect, lines: &[String], scroll: usize) {
     }
 
     let max_h = (area.height / 3).max(6).min(area.height);
-    let h = (rendered.len() as u16 + 2).min(max_h);
+    let h = (rendered.len() as u16 + 2).min(max_h).min(area.height);
     let visible_rows = h.saturating_sub(2) as usize;
     let x = area.x + area.width.saturating_sub(w) / 2;
     let y = area.y + area.height.saturating_sub(h) / 2;
@@ -682,7 +682,7 @@ fn draw_whats_new(f: &mut Frame, area: Rect, lines: &[String], scroll: usize) {
             .block(
                 Block::default()
                     .borders(Borders::ALL)
-                    .border_style(Style::default().fg(Color::Rgb(80, 80, 80)))
+                    .border_style(Style::default().fg(Color::Rgb(150, 150, 150)))
                     .title(format!(" what's new in v{} ", env!("CARGO_PKG_VERSION")))
                     .title_bottom(Line::from(Span::styled(scroll_hint, dim)).right_aligned()),
             ),
@@ -691,21 +691,43 @@ fn draw_whats_new(f: &mut Frame, area: Rect, lines: &[String], scroll: usize) {
 }
 
 fn wrap_text(text: &str, max_width: usize) -> Vec<String> {
+    if max_width == 0 {
+        return vec![];
+    }
     let mut result = Vec::new();
     for paragraph in text.split('\n') {
-        if paragraph.len() <= max_width {
+        if UnicodeWidthStr::width(paragraph) <= max_width {
             result.push(paragraph.to_string());
         } else {
             let mut line = String::new();
+            let mut line_w = 0usize;
             for word in paragraph.split_whitespace() {
+                let word_w = UnicodeWidthStr::width(word);
                 if line.is_empty() {
-                    line.push_str(word);
-                } else if line.len() + 1 + word.len() <= max_width {
+                    if word_w <= max_width {
+                        line.push_str(word);
+                        line_w = word_w;
+                    } else {
+                        // Hard-wrap words wider than max_width
+                        for ch in word.chars() {
+                            let cw = unicode_width::UnicodeWidthChar::width(ch).unwrap_or(1);
+                            if line_w + cw > max_width {
+                                result.push(line.clone());
+                                line.clear();
+                                line_w = 0;
+                            }
+                            line.push(ch);
+                            line_w += cw;
+                        }
+                    }
+                } else if line_w + 1 + word_w <= max_width {
                     line.push(' ');
                     line.push_str(word);
+                    line_w += 1 + word_w;
                 } else {
                     result.push(line.clone());
                     line = word.to_string();
+                    line_w = word_w;
                 }
             }
             if !line.is_empty() {

@@ -1,7 +1,7 @@
 # Roadmap
 
 ## Before 1.0 dev (ships to both classic and tomodoro)
-- **Terminal palette colours** — query the terminal's actual color palette at startup via OSC 4 escape sequences; use the resolved RGB values of color1, color2, color4 as the default focus, short break, and long break colours; falls back to ANSI named colours on terminals that don't respond; requires no user config
+- **Terminal palette colours** — query the terminal's actual color palette at startup via OSC 4 escape sequences; use the resolved RGB values of color1, color2, color4 as the default focus, short break, and long break colours; falls back to ANSI named colours on terminals that don't respond; requires no user config; also use OSC 11 to detect terminal background lightness and adapt popup/overlay background and text colours accordingly (currently hardcoded dark — invisible text on light terminals)
 - **Waybar widget latency** — switching from `bar_signal` to `interval: 1` polling introduced up to 1s update lag; ideal fix is an `inotifywait`-based long-lived exec script in waybar that watches `/tmp/tomodoro.json` for writes (instant, zero idle CPU, no signals or process spawning from tomodoro side, requires `inotify-tools`); intermediate option is `interval: 1` + `bar_signal` combined so signal gives instant update and polling is the fallback
 
 ## tomodoro-classic
