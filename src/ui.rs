@@ -598,6 +598,7 @@ fn draw_fortune(f: &mut Frame, area: Rect, text: &str, scroll: usize) {
         Paragraph::new(display)
             .block(
                 Block::default()
+                    .style(Style::default().bg(Color::Black))
                     .borders(Borders::ALL)
                     .border_style(Style::default().fg(Color::Rgb(80, 80, 80)))
                     .title(" fortune ")

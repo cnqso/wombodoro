@@ -689,7 +689,16 @@ fn run(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, endless: bool, cfg
             beep_pending = 0;
         }
 
-        let effective_tick = if timer.running || endless || vol_flash.is_some() {
+        let effective_tick = if timer.running
+            || endless
+            || vol_flash.is_some()
+            || show_help
+            || profile_picker.is_some()
+            || edit_state.is_some()
+            || label_state.is_some()
+            || fortune_state.is_some()
+            || whats_new.is_some()
+        {
             tick
         } else {
             Duration::from_millis(1000)
