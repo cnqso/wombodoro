@@ -1,9 +1,3 @@
-### Added
-- Status bar integration - CPU drain patched
-- Config grouped into sections; auto-migrates on first run of new version
-
-### Changed
-- Fortune popup dismissible by any key
-
 ### Fixed
-- What's new popup scroll capped correctly at bottom
+- Popup menus use fast 100ms tick; keypresses no longer lag up to 1s when timer is paused
+- Fortune popup explicit background; animation no longer bleeds through in braille/quarter modes

@@ -131,12 +131,17 @@ Use `--pause` and `--skip` flags to control the running session from outside (wa
     "exec": "cat /tmp/tomodoro.json 2>/dev/null",
     "return-type": "json",
     "interval": 1,
+    "signal": 5,
     "on-click": "tomodoro --pause",
     "on-click-right": "tomodoro --skip"
 }
 ```
 
-The module is hidden automatically when tomodoro isn't running (file absent → empty output). No `bar_signal` config needed.
+For instant updates on every state change, add `bar_signal = 5` to your tomodoro config — tomodoro sends `SIGRTMIN+5` to waybar after each write and the module refreshes immediately. The `interval: 1` acts as a 1s fallback.
+
+The `signal` value in waybar must match `bar_signal` in tomodoro config. Any number 1–31 works; pick one that doesn't conflict with other waybar modules.
+
+The module is hidden automatically when tomodoro isn't running (file absent → empty output).
 
 CSS classes:
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.7.2] - 2026-06-06
+### Fixed
+- Popup keypress lag — help, fortune, profile picker, and edit menus now use the 100ms tick rate regardless of timer state; keypresses register instantly instead of waiting up to 1s
+- Fortune popup background bleed — explicit background on the fortune box prevents animation from rendering through popup interior in braille/quarter render modes
+- Waybar widget latency — `bar_signal` + `"signal": N` in the waybar module config gives instant updates on every state change; `interval: 1` acts as 1s polling fallback
+
+---
+
 ## [0.7.1] - 2026-05-15
 ### Changed
 - Bar status now only written and signalled when content actually changes — reduces file writes and signal sends from 10×/sec to ~1×/sec while running, silent when paused
