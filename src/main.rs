@@ -1,7 +1,9 @@
 mod animation;
 mod audio;
+mod command;
 mod config;
 mod history;
+mod hooks;
 mod timer;
 mod ui;
 
@@ -12,7 +14,7 @@ use std::{
 };
 
 use crossterm::{
-    event::{self, DisableFocusChange, EnableFocusChange, Event, KeyCode, KeyEventKind, KeyModifiers},
+    event::{self, DisableFocusChange, EnableFocusChange, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers},
     execute,
     terminal::{disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen},
 };
@@ -20,6 +22,7 @@ use ratatui::{backend::CrosstermBackend, Terminal};
 
 use animation::{Animation, RenderMode};
 use audio::{Audio, Sfx};
+use command::{Command, Prompt};
 use config::AppConfig;
 use timer::{Phase, Timer, TimerConfig};
 use ui::{EditState, LabelState, PhaseColors, ProfilePickerState};
@@ -527,6 +530,11 @@ fn run(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, endless: bool, cfg
     let defer_profile_switch = cfg.defer_profile_switch;
     let mut pending_config: Option<(TimerConfig, String)> = None;
     let mut label_state: Option<LabelState> = None;
+    let mut prompt: Option<Prompt> = None;
+    let mut past_commands: Vec<String> = Vec::new();
+    // A key press standing in for a command such as :skip
+    let mut injected: Option<KeyEvent> = None;
+    let mut hooks = hooks::Hooks::new(&cfg);
     let mut task_label: Option<String> = if cfg.auto_start {
         cfg.default_profile.as_deref()
             .and_then(|dp| profile_entries.iter().find(|(n, _, _)| n == dp))
@@ -568,7 +576,7 @@ fn run(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, endless: bool, cfg
             });
             let muted = pre_mute_volume.is_some();
             let pending_label = pending_config.as_ref().map(|(_, name)| name.as_str());
-            ui::draw(f, &timer, &anim, show_help, edit_state.as_ref(), profile_picker.as_ref(), label_state.as_ref(), startup, volume, endless, fl, task_label.as_deref(), pending_label, update_notice.as_deref(), bar_mode_override, config_warnings.as_deref(), muted, audio.sfx_muted, &phase_colors, whats_new.as_ref().map(|(l, s)| (l.as_slice(), *s)), fortune_state.as_ref().map(|(t, s)| (t.as_str(), *s)), daily_goal_mins, today_mins);
+            ui::draw(f, &timer, &anim, show_help, edit_state.as_ref(), profile_picker.as_ref(), label_state.as_ref(), prompt.as_ref(), startup, volume, endless, fl, task_label.as_deref(), pending_label, update_notice.as_deref(), bar_mode_override, config_warnings.as_deref(), muted, audio.sfx_muted, &phase_colors, whats_new.as_ref().map(|(l, s)| (l.as_slice(), *s)), fortune_state.as_ref().map(|(t, s)| (t.as_str(), *s)), daily_goal_mins, today_mins);
         })?;
 
         let effective_tick = if timer.running
@@ -578,6 +586,7 @@ fn run(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, endless: bool, cfg
             || profile_picker.is_some()
             || edit_state.is_some()
             || label_state.is_some()
+            || prompt.is_some()
             || fortune_state.is_some()
             || whats_new.is_some()
         {
@@ -588,14 +597,85 @@ fn run(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, endless: bool, cfg
         let deadline = Instant::now() + effective_tick;
         loop {
             let remaining = deadline.saturating_duration_since(Instant::now());
-            if event::poll(remaining)? {
-                match event::read()? {
+            let next = match injected.take() {
+                Some(key) => Some(Event::Key(key)),
+                None if event::poll(remaining)? => Some(event::read()?),
+                None => None,
+            };
+            if let Some(event) = next {
+                match event {
                     Event::Key(key) if key.kind == KeyEventKind::Press => {
                         update_notice = None;
                         config_warnings = None;
                         if key.code != KeyCode::Char('g') { key_buf.clear(); }
-                        if endless {
+                        if let Some(ref mut pr) = prompt {
+                            match key.code {
+                                KeyCode::Char('c') if key.modifiers == KeyModifiers::CONTROL => { prompt = None; audio.menu(Sfx::Cancel); }
+                                KeyCode::Esc => { prompt = None; audio.menu(Sfx::Cancel); }
+                                KeyCode::Backspace if pr.text.is_empty() => { prompt = None; audio.menu(Sfx::Cancel); }
+                                KeyCode::Backspace => { pr.text.pop(); pr.error = None; }
+                                KeyCode::Tab => match command::complete(&pr.text) {
+                                    Some(text) => { pr.text = text; pr.error = None; audio.menu(Sfx::Cursor); }
+                                    None => audio.menu(Sfx::Error),
+                                },
+                                KeyCode::Up | KeyCode::Down => {
+                                    let back = if key.code == KeyCode::Up { (pr.back + 1).min(past_commands.len()) } else { pr.back.saturating_sub(1) };
+                                    if back != pr.back {
+                                        pr.back = back;
+                                        pr.text = if back == 0 { String::new() } else { past_commands[past_commands.len() - back].clone() };
+                                        pr.error = None;
+                                        audio.menu(Sfx::Cursor);
+                                    }
+                                }
+                                KeyCode::Char(c) => { pr.text.push(c); pr.error = None; }
+                                KeyCode::Enter => {
+                                    let line = pr.text.trim().to_string();
+                                    let outcome = command::parse(&line).and_then(|cmd| {
+                                        // Shortening the current phase to less than has already passed would end it on the spot
+                                        let (mins, applies) = match cmd {
+                                            Some(Command::Focus(m)) => (m, timer.phase == Phase::Work),
+                                            Some(Command::Break(m)) => (m, timer.phase == Phase::ShortBreak),
+                                            Some(Command::Long(m)) => (m, timer.phase == Phase::LongBreak),
+                                            _ => (0, false),
+                                        };
+                                        if applies && timer.elapsed().as_secs() >= mins * 60 { Err(format!("already {} minutes in", timer.elapsed().as_secs() / 60)) } else { Ok(cmd) }
+                                    });
+                                    match outcome {
+                                        Err(why) => { pr.error = Some(why); audio.menu(Sfx::Error); }
+                                        Ok(cmd) => {
+                                            prompt = None;
+                                            if !line.is_empty() && past_commands.last() != Some(&line) { past_commands.push(line); }
+                                            match cmd {
+                                                None => audio.menu(Sfx::Cancel),
+                                                Some(Command::Key(c)) => injected = Some(KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE)),
+                                                Some(cmd) => {
+                                                    match cmd {
+                                                        Command::Focus(m) => timer.config.work_secs = m * 60,
+                                                        Command::Break(m) => timer.config.short_break_secs = m * 60,
+                                                        Command::Long(m) => timer.config.long_break_secs = m * 60,
+                                                        Command::Scene(i) => anim.set_theme(&timer.phase, i),
+                                                        Command::Vol(v) => {
+                                                            vol_flash = Some((v > volume, Instant::now()));
+                                                            volume = v;
+                                                            pre_mute_volume = None;
+                                                            audio.ambience_volume(v);
+                                                        }
+                                                        Command::Sfx(v) => { audio.sfx_volume = v; audio.sfx_muted = false; }
+                                                        Command::Task(name) => task_label = name,
+                                                        Command::Key(_) => {}
+                                                    }
+                                                    audio.menu(Sfx::Confirm);
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                _ => {}
+                            }
+                            continue 'main;
+                        } else if endless {
                             match (key.code, key.modifiers) {
+                                (KeyCode::Char(':'), _) => { prompt = Some(Prompt::default()); audio.menu(Sfx::Decide); continue 'main; }
                                 (KeyCode::Char('q'), _)
                                 | (KeyCode::Char('c'), KeyModifiers::CONTROL)
                                 | (KeyCode::Esc, _) => { sync_inhibit(&mut inhibit, false); return Ok(()); }
@@ -858,6 +938,7 @@ fn run(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, endless: bool, cfg
                                         edit_state = Some(EditState::from_config(&timer.config));
                                     }
                                 }
+                                (KeyCode::Char(':'), _) => { prompt = Some(Prompt::default()); audio.menu(Sfx::Decide); continue 'main; }
                                 (KeyCode::Char('t'), _) => {
                                     audio.menu(Sfx::Decide);
                                     label_state = Some(LabelState { text: task_label.clone().unwrap_or_default() });
@@ -955,6 +1036,7 @@ fn run(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, endless: bool, cfg
             }
         }
 
+        if !endless { hooks.update(&timer); }
         let desired = if timer.running { Some(anim.active_theme(&timer.phase)) } else { None };
         if desired != last_ambient {
             last_ambient = desired;

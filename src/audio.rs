@@ -90,7 +90,7 @@ enum Cmd {
 
 pub struct Audio {
     tx: mpsc::Sender<Cmd>,
-    sfx_volume: f32,
+    pub sfx_volume: f32,
     menu_sounds: bool,
     bell_sound: Option<String>,
     beep_sound: Option<String>,

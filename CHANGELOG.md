@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.11.0-cnqso.1] - 2026-12-16
+### Added
+- Command prompt on `:` with completion (`Tab`), history (`↑` / `↓`) and unique prefixes: `scene`, `focus`, `break`, `long`, `vol`, `sfx`, `task`, `pause`, `skip`, `reset`, `mute`, `quit`
+- `on_focus`, `on_break` and `on_pause` run a shell command when the session changes state, for example to start and stop music
+
+### Fixed
+- Menu text uses the terminal's own text colour, so it stays readable on light themes
+
+### Removed
+- `ROADMAP.md` and `CONTRIBUTING.md`
+
+---
+
 ## [0.10.0-cnqso.1] - 2026-12-16
 ### Changed
 - The eight original scenes are redrawn from scratch, and now follow the session like the newer four:

@@ -8,6 +8,7 @@ use ratatui::{
 use unicode_width::UnicodeWidthStr;
 
 use crate::animation::{Animation, RenderMode};
+use crate::command::{self, Prompt};
 use crate::timer::{Phase, Timer, TimerConfig};
 
 pub struct LabelState {
@@ -75,13 +76,14 @@ impl EditState {
     }
 }
 
-pub fn draw(f: &mut Frame, timer: &Timer, anim: &Animation, show_help: bool, edit_state: Option<&EditState>, profile_picker: Option<&ProfilePickerState>, label_state: Option<&LabelState>, startup: bool, volume: f32, endless: bool, vol_flash: (bool, bool), task_label: Option<&str>, pending_label: Option<&str>, update_notice: Option<&str>, bar_mode_override: Option<RenderMode>, config_warnings: Option<&[String]>, muted: bool, sfx_muted: bool, phase_colors: &PhaseColors, whats_new: Option<(&[String], usize)>, fortune: Option<(&str, usize)>, daily_goal_mins: u64, today_mins: u64) {
+pub fn draw(f: &mut Frame, timer: &Timer, anim: &Animation, show_help: bool, edit_state: Option<&EditState>, profile_picker: Option<&ProfilePickerState>, label_state: Option<&LabelState>, prompt: Option<&Prompt>, startup: bool, volume: f32, endless: bool, vol_flash: (bool, bool), task_label: Option<&str>, pending_label: Option<&str>, update_notice: Option<&str>, bar_mode_override: Option<RenderMode>, config_warnings: Option<&[String]>, muted: bool, sfx_muted: bool, phase_colors: &PhaseColors, whats_new: Option<(&[String], usize)>, fortune: Option<(&str, usize)>, daily_goal_mins: u64, today_mins: u64) {
     let area = f.area();
     if endless {
         draw_animation(f, timer, anim, area);
         if show_help { draw_endless_help(f, area); }
         if let Some(v) = update_notice { draw_update_notice(f, area, v); }
         if vol_flash.0 || vol_flash.1 { draw_endless_volume(f, area, volume, vol_flash.1, muted); }
+        if let Some(pr) = prompt { draw_prompt(f, pr, area); }
         return;
     }
     let rows = Layout::default()
@@ -108,6 +110,9 @@ pub fn draw(f: &mut Frame, timer: &Timer, anim: &Animation, show_help: bool, edi
     }
     if let Some(ls) = label_state {
         draw_label_input(f, ls, area);
+    }
+    if let Some(pr) = prompt {
+        draw_prompt(f, pr, area);
     }
     if let Some((fortune_text, fortune_scroll)) = fortune {
         draw_fortune(f, area, fortune_text, fortune_scroll);
@@ -140,7 +145,7 @@ fn draw_header(f: &mut Frame, timer: &Timer, area: Rect, volume: f32, sfx_muted:
         .split(area);
 
     let dim = Color::Rgb(110, 110, 110);
-    let bracket = |lit: bool| Style::default().fg(if lit { Color::White } else { dim });
+    let bracket = |lit: bool| Style::default().fg(if lit { Color::Reset } else { dim });
     let left = Line::from(vec![
         Span::styled(phase_str, Style::default().fg(color).add_modifier(Modifier::BOLD)),
         Span::styled(format!("  vol: {}%  ", (volume * 100.0).round() as u8), Style::default().fg(dim)),
@@ -300,12 +305,12 @@ fn draw_edit(f: &mut Frame, es: &EditState, area: Rect, startup: bool) {
 
             // value row
             let h_sty = if es.unit == 0 {
-                Style::default().fg(Color::White).add_modifier(Modifier::BOLD)
+                Style::default().fg(Color::Reset).add_modifier(Modifier::BOLD)
             } else {
                 Style::default().fg(Color::Gray)
             };
             let m_sty = if es.unit == 1 {
-                Style::default().fg(Color::White).add_modifier(Modifier::BOLD)
+                Style::default().fg(Color::Reset).add_modifier(Modifier::BOLD)
             } else {
                 Style::default().fg(Color::Gray)
             };
@@ -338,7 +343,7 @@ fn draw_edit(f: &mut Frame, es: &EditState, area: Rect, startup: bool) {
         ]));
         lines.push(Line::from(vec![
             Span::styled(format!("  {:<14} ", "Sessions/LB"), Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)),
-            Span::styled(format!("{:>5}", es.long_break_interval), Style::default().fg(Color::White).add_modifier(Modifier::BOLD)),
+            Span::styled(format!("{:>5}", es.long_break_interval), Style::default().fg(Color::Reset).add_modifier(Modifier::BOLD)),
         ]));
         lines.push(Line::from(vec![
             Span::raw(format!("{:21}", "")),
@@ -375,7 +380,7 @@ fn draw_label_input(f: &mut Frame, ls: &LabelState, area: Rect) {
     let cursor = "█";
 
     let line = Line::from(vec![
-        Span::styled(format!("  {}", display), Style::default().fg(Color::White)),
+        Span::styled(format!("  {}", display), Style::default().fg(Color::Reset)),
         Span::styled(cursor, Style::default().fg(Color::Yellow)),
     ]);
 
@@ -385,6 +390,24 @@ fn draw_label_input(f: &mut Frame, ls: &LabelState, area: Rect) {
             .block(Block::default().borders(Borders::ALL).border_style(Style::default().fg(Color::Rgb(150, 150, 150))).title(" task label ").title_bottom(Line::from(Span::styled(" Esc/Enter ", Style::default().fg(Color::Rgb(110, 110, 110)))).right_aligned())),
         popup,
     );
+}
+
+/// The `:` line, on the bottom row.
+fn draw_prompt(f: &mut Frame, pr: &Prompt, area: Rect) {
+    let row = Rect { y: area.bottom().saturating_sub(1), height: 1.min(area.height), ..area };
+    let dim = Style::default().fg(Color::Rgb(130, 130, 130));
+    let after = match &pr.error {
+        Some(why) => Span::styled(format!("  {why}"), Style::default().fg(Color::Red)),
+        None => Span::styled(format!("  {}", command::hint(&pr.text)), dim),
+    };
+    let line = Line::from(vec![
+        Span::styled(" :", Style::default().fg(Color::Yellow)),
+        Span::styled(pr.text.clone(), Style::default().fg(Color::Reset).add_modifier(Modifier::BOLD)),
+        Span::styled("█", Style::default().fg(Color::Yellow)),
+        after,
+    ]);
+    f.render_widget(Clear, row);
+    f.render_widget(Paragraph::new(line), row);
 }
 
 fn draw_help(f: &mut Frame, area: Rect) {
@@ -400,6 +423,7 @@ fn draw_help(f: &mut Frame, area: Rect) {
         ("← → / h l", "cycle theme"),
         ("↑ ↓ / j k", "cycle render mode"),
         ("q",        "quit"),
+        (":",        "command"),
         ("?",        "close help"),
     ];
 
@@ -412,7 +436,7 @@ fn draw_help(f: &mut Frame, area: Rect) {
     let lines: Vec<Line> = rows.iter().map(|(key, desc)| {
         Line::from(vec![
             Span::styled(format!("  {:<10}", key), Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)),
-            Span::styled(format!("  {}", desc), Style::default().fg(Color::White)),
+            Span::styled(format!("  {}", desc), Style::default().fg(Color::Reset)),
         ])
     }).collect();
 
@@ -456,6 +480,7 @@ fn draw_endless_help(f: &mut Frame, area: Rect) {
         ("M",        "mute sound effects"),
         ("← → h l", "cycle theme"),
         ("↑ ↓ j k", "cycle render mode"),
+        (":",        "command"),
         ("?",        "close help"),
         ("q",        "quit"),
     ];
@@ -469,7 +494,7 @@ fn draw_endless_help(f: &mut Frame, area: Rect) {
     let lines: Vec<Line> = rows.iter().map(|(key, desc)| {
         Line::from(vec![
             Span::styled(format!("  {:<10}", key), Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)),
-            Span::styled(format!("  {}", desc), Style::default().fg(Color::White)),
+            Span::styled(format!("  {}", desc), Style::default().fg(Color::Reset)),
         ])
     }).collect();
 
@@ -494,7 +519,7 @@ fn draw_endless_volume(f: &mut Frame, area: Rect, volume: f32, going_up: bool, m
 
     f.render_widget(Clear, popup);
     f.render_widget(
-        Paragraph::new(Line::from(Span::styled(msg, Style::default().fg(Color::White))))
+        Paragraph::new(Line::from(Span::styled(msg, Style::default().fg(Color::Reset))))
             .block(Block::default().borders(Borders::ALL).border_style(Style::default().fg(Color::Rgb(150, 150, 150)))),
         popup,
     );
@@ -546,7 +571,7 @@ fn draw_profile_picker(f: &mut Frame, pp: &ProfilePickerState, area: Rect) {
         let name_sty = if sel {
             Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)
         } else {
-            Style::default().fg(Color::White)
+            Style::default().fg(Color::Reset)
         };
         lines.push(Line::from(vec![
             Span::styled(format!(" {}{:<16}", cursor, name), name_sty),
@@ -584,7 +609,7 @@ fn draw_fortune(f: &mut Frame, area: Rect, text: &str, scroll: usize) {
 
     let rendered: Vec<Line> = wrap_text(text, content_w)
         .into_iter()
-        .map(|l| Line::from(Span::styled(format!("  {}  ", l), Style::default().fg(Color::White))))
+        .map(|l| Line::from(Span::styled(format!("  {}  ", l), Style::default().fg(Color::Reset))))
         .collect();
 
     let max_h = (area.height / 3).max(6).min(area.height);
@@ -658,7 +683,7 @@ fn draw_whats_new(f: &mut Frame, area: Rect, lines: &[String], scroll: usize) {
                 let prefix = if i == 0 { "  - " } else { "    " };
                 rendered.push(Line::from(Span::styled(
                     format!("{}{}  ", prefix, wl),
-                    Style::default().fg(Color::White),
+                    Style::default().fg(Color::Reset),
                 )));
             }
         } else {

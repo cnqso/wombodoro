@@ -258,24 +258,26 @@ pub(crate) struct Cue {
 
 type FillFn = fn(&mut PixBuf, usize, usize, &Cue);
 
-struct Theme { fill: FillFn, color: Color }
+struct Theme { name: &'static str, fill: FillFn, color: Color }
 
 pub const THEME_COUNT: usize = THEMES.len();
 
 const THEMES: &[Theme] = &[
-    Theme { fill: waves::fill_waves, color: Color::Rgb(0,   120, 210) },
-    Theme { fill: rain::fill_rain, color: Color::Rgb(80,  130, 210) },
-    Theme { fill: leaves::fill_leaves, color: Color::Rgb(210, 95,  15)  },
-    Theme { fill: stars::fill_stars, color: Color::Rgb(140, 140, 255) },
-    Theme { fill: fire::fill_fire, color: Color::Rgb(255, 90,  0)   },
-    Theme { fill: aurora::fill_aurora, color: Color::Rgb(20,  210, 150) },
-    Theme { fill: blossom::fill_blossom, color: Color::Rgb(245, 170, 195) },
-    Theme { fill: sunset::fill_sunset, color: Color::Rgb(220, 90,  20)  },
-    Theme { fill: burrow::fill_burrow,     color: Color::Rgb(242, 170, 50)  },
-    Theme { fill: train::fill_train,       color: Color::Rgb(110, 125, 215) },
-    Theme { fill: deep::fill_deep,         color: Color::Rgb(40,  160, 200) },
-    Theme { fill: lanterns::fill_lanterns, color: Color::Rgb(255, 140, 60)  },
+    Theme { name: "waves", fill: waves::fill_waves, color: Color::Rgb(0,   120, 210) },
+    Theme { name: "rain", fill: rain::fill_rain, color: Color::Rgb(80,  130, 210) },
+    Theme { name: "leaves", fill: leaves::fill_leaves, color: Color::Rgb(210, 95,  15)  },
+    Theme { name: "stars", fill: stars::fill_stars, color: Color::Rgb(140, 140, 255) },
+    Theme { name: "fire", fill: fire::fill_fire, color: Color::Rgb(255, 90,  0)   },
+    Theme { name: "aurora", fill: aurora::fill_aurora, color: Color::Rgb(20,  210, 150) },
+    Theme { name: "blossom", fill: blossom::fill_blossom, color: Color::Rgb(245, 170, 195) },
+    Theme { name: "sunset", fill: sunset::fill_sunset, color: Color::Rgb(220, 90,  20)  },
+    Theme { name: "burrow", fill: burrow::fill_burrow,     color: Color::Rgb(242, 170, 50)  },
+    Theme { name: "train", fill: train::fill_train,       color: Color::Rgb(110, 125, 215) },
+    Theme { name: "deep", fill: deep::fill_deep,         color: Color::Rgb(40,  160, 200) },
+    Theme { name: "lanterns", fill: lanterns::fill_lanterns, color: Color::Rgb(255, 140, 60)  },
 ];
+
+pub fn scene_names() -> [&'static str; THEME_COUNT] { std::array::from_fn(|i| THEMES[i].name) }
 
 /// Time of day, from the clock plus the zone offset read once at start-up.
 fn local_hour() -> f32 {
@@ -332,6 +334,13 @@ impl Animation {
         match phase {
             crate::timer::Phase::Work => self.focus_theme = prev,
             _ => self.break_theme = prev,
+        }
+    }
+
+    pub fn set_theme(&mut self, phase: &crate::timer::Phase, theme: usize) {
+        match phase {
+            crate::timer::Phase::Work => self.focus_theme = theme,
+            _ => self.break_theme = theme,
         }
     }
 

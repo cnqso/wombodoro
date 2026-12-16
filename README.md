@@ -25,6 +25,7 @@ cargo install --git https://github.com/cnqso/wombodoro --locked
 | `↑` `↓` | Change pixel style |
 | `[` `]` | Ambience volume |
 | `m` / `M` | Mute ambience / sound effects |
+| `:` | Command, such as `:scene aurora` or `:focus 50` |
 | `?` | Help |
 | `q` | Quit |
 
@@ -47,7 +48,7 @@ short_break = 10
 
 ## Development
 
-`tools/wombodoro` runs the current checkout and rebuilds it when the source has changed. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to add a scene.
+`tools/wombodoro` runs the current checkout and rebuilds it when the source has changed.
 
 ## Credits
 

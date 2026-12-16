@@ -27,6 +27,9 @@ pub struct AppConfig {
     pub auto_start: bool,
     pub countdown_beeps: u64,
     pub notifications: bool,
+    pub on_focus: Option<String>,
+    pub on_break: Option<String>,
+    pub on_pause: Option<String>,
     pub update_check: bool,
     pub bar_style: Option<String>,
     pub default_profile: Option<String>,
@@ -65,6 +68,9 @@ impl Default for AppConfig {
             auto_start: false,
             countdown_beeps: 5,
             notifications: false,
+            on_focus: None,
+            on_break: None,
+            on_pause: None,
             update_check: false,
             bar_style: None,
             default_profile: None,
@@ -190,6 +196,12 @@ const DEFAULT_CONFIG: &str = r##"# wombodoro configuration
 # bar_path = "/tmp/wombodoro.json"
 # Send SIGRTMIN+N to the status bar process after each write for instant updates
 # bar_signal = 5
+
+# Shell commands to run when focus starts, a break starts, or the timer pauses or quits
+# These examples start and stop Spotify on a Mac
+# on_focus = "osascript -e 'tell application \"Spotify\" to play'"
+# on_break = "osascript -e 'tell application \"Spotify\" to pause'"
+# on_pause = "osascript -e 'tell application \"Spotify\" to pause'"
 
 # Desktop notifications via notify-send on phase end
 # notifications = false
@@ -624,6 +636,10 @@ fn build_config_content(config: &AppConfig, explicit: &std::collections::HashSet
     }
     if let Some(n) = config.bar_signal {
         set(&mut out, "# bar_signal = 5", &format!("bar_signal = {}", n));
+    }
+    for (key, value) in [("on_focus", &config.on_focus), ("on_break", &config.on_break), ("on_pause", &config.on_pause)] {
+        let (Some(value), Some(example)) = (value, DEFAULT_CONFIG.lines().find(|l| l.starts_with(&format!("# {key} =")))) else { continue };
+        set(&mut out, example, &format!("{key} = {}", toml::Value::String(value.clone())));
     }
     if config.notifications != d.notifications || explicit.contains("notifications") {
         set(&mut out, "# notifications = false", &format!("notifications = {}", config.notifications));
