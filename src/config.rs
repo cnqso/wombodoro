@@ -198,10 +198,10 @@ const DEFAULT_CONFIG: &str = r##"# wombodoro configuration
 # bar_signal = 5
 
 # Shell commands to run when focus starts, a break starts, or the timer pauses or quits
-# These examples start and stop Spotify on a Mac
-# on_focus = "osascript -e 'tell application \"Spotify\" to play'"
-# on_break = "osascript -e 'tell application \"Spotify\" to pause'"
-# on_pause = "osascript -e 'tell application \"Spotify\" to pause'"
+# These examples start and stop Apple Music
+# on_focus = "osascript -e 'tell application \"Music\" to play'"
+# on_break = "osascript -e 'if application \"Music\" is running then tell application \"Music\" to pause'"
+# on_pause = "osascript -e 'if application \"Music\" is running then tell application \"Music\" to pause'"
 
 # Desktop notifications via notify-send on phase end
 # notifications = false
