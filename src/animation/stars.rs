@@ -55,6 +55,17 @@ pub(super) fn fill_stars(buf: &mut PixBuf, pw: usize, ph: usize, cue: &Cue) {
         }
     }
 
+    if let Some(time) = &cue.clock {
+        // A constellation: every point a star with its own twinkle
+        let (x, y) = ((w * 0.36) as i32 - clock_w(time) * size / 2, (h * 0.20) as i32);
+        cv.glow(w * 0.36, h * 0.20 + 5.5 * k, 27.0 * k, c(0x5A6AD8), 0.16 * cue.lit());
+        cv.clock(x, y, size, time, (c(0x05061A), 0.50 * cue.lit()), |i, j| {
+            let id = (i + j * 60) as i64;
+            let shine = 0.82 + 0.22 * wander(t * 1.4 + rnd(id, 50) * 20.0, 51);
+            (scale(if rnd(id, 52) > 0.9 { c(0xFFE6BC) } else { c(0xDCE6FF) }, shine), cue.lit())
+        });
+    }
+
     if cue.resting {
         // Seen from its moon, the planet slowly sets
         planet(&mut cv, w * 0.70, h * lerp(0.34, 0.50, cue.progress), 23.0 * k, k, size, t);

@@ -85,6 +85,13 @@ pub(super) fn fill_waves(buf: &mut PixBuf, pw: usize, ph: usize, cue: &Cue) {
         cv.disc(moon.0, moon.1, 6.5 * k, 6.5 * k, c(0xF3F0DC));
         for (dx, dy, r) in [(-2.0, -1.5, 1.7), (2.0, 1.5, 2.0), (-1.0, 3.2, 1.0)] { cv.disc(moon.0 + dx * k, moon.1 + dy * k, r * k, r * k, c(0xD4D2C4)); }
     }
+    if let Some(time) = &cue.clock {
+        let x = (w * 0.30) as i32 - clock_w(time) * size / 2;
+        cv.clock(x, (h * 0.10) as i32, size, time, (mix(c(0x4A2A66), c(0x070B22), night), 0.45 * cue.lit()), |_, j| {
+            let v = j as f32 / 10.0;
+            (mix(mix(c(0xFFF6DC), c(0xFFCF96), v), mix(c(0xF2F5FF), c(0xA9BEEE), v), night), 0.95 * cue.lit())
+        });
+    }
     lighthouse(&mut cv, w, horizon, k, size, t, night);
     if night < 0.6 { gulls(&mut cv, w, h, k, size, t); }
 

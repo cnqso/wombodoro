@@ -37,6 +37,29 @@ pub(super) fn fill_lanterns(buf: &mut PixBuf, pw: usize, ph: usize, cue: &Cue) {
     town(&mut cv, w, quay, k, size, t, cue.hour);
     for l in sky.iter().filter(|l| l.2 >= 0.45) { draw_lantern(&mut cv, l, k); }
 
+    if let Some(time) = &cue.clock {
+        // One big lantern for each digit, each riding its own breath of air
+        let wide: i32 = time.chars().map(|ch| if ch == ':' { 5 } else { 13 }).sum();
+        let mut x = (w * 0.64) as i32 - wide * size / 2;
+        for (n, ch) in time.chars().enumerate() {
+            let y = (h * 0.13 + 1.6 * k * (t * 0.55 + n as f32 * 1.3).sin()) as i32;
+            let lit = cue.lit() * (0.95 + 0.08 * wander(t * 2.0, 60 + n as u64));
+            if ch == ':' {
+                for dy in [5, 10] { cv.glow(x as f32 + 2.0 * k, y as f32 + (dy as f32 + 1.0) * k, 6.0 * k, c(0xFF8A34), 0.3 * lit); cv.rect(x + size, y + dy * size, 2 * size, 2 * size, scale(c(0xFFD88A), lit)); }
+                x += 5 * size;
+                continue;
+            }
+            cv.glow(x as f32 + 6.0 * k, y as f32 + 8.0 * k, 17.0 * k, c(0xFF8A34), 0.30 * lit);
+            for j in 0..17 {
+                let inset = match j { 0 | 16 => 2, 1 | 15 => 1, _ => 0 };
+                let col = if j == 0 || j == 16 { c(0xA04A28) } else { scale(mix(c(0xF28A3C), c(0xFFF0B4), (j as f32 / 15.0).powf(0.8)), lerp(0.62, 1.0, lit)) };
+                cv.rect(x + inset * size, y + j * size, (12 - 2 * inset) * size, size, col);
+            }
+            cv.digit(x + (12 - glyph_w(ch)) / 2 * size, y + 3 * size, size, ch, |_, _| (c(0x7A1C20), 0.92));
+            x += 13 * size;
+        }
+    }
+
     // The harbour mirrors everything above it, in broken horizontal strokes
     let mirror: Vec<Vec<C>> = (0..cv.h - quay as i32).map(|d| {
         let y = quay as i32 - 1 - (d as f32 * 2.1) as i32;

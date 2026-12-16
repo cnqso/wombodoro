@@ -254,6 +254,14 @@ pub(crate) struct Cue {
     pub resting: bool,
     /// Local time of day, 0..24.
     pub hour: f32,
+    /// Time left, such as "24:59", when the scene should show it.
+    pub clock: Option<String>,
+    pub paused: bool,
+}
+
+impl Cue {
+    /// How brightly to draw the time: it dims while the timer is paused.
+    fn lit(&self) -> f32 { if self.paused { 0.50 } else { 1.0 } }
 }
 
 type FillFn = fn(&mut PixBuf, usize, usize, &Cue);
@@ -351,7 +359,14 @@ impl Animation {
         THEMES[self.active_theme(phase)].color
     }
 
-    pub fn render_lines(&self, timer: &crate::timer::Timer, char_w: usize, char_h: usize) -> Vec<Line<'static>> {
+    /// Is there room for a readable time inside the scene? Braille loses too much detail for it.
+    pub fn clock_fits(&self, char_w: usize, char_h: usize) -> bool {
+        let (w, h) = (self.render_mode.pw(char_w), self.render_mode.ph(char_h));
+        let k = kit::unit(h) as usize;
+        self.render_mode != RenderMode::Braille && w / k >= 110 && h / k >= 56
+    }
+
+    pub fn render_lines(&self, timer: &crate::timer::Timer, show_clock: bool, char_w: usize, char_h: usize) -> Vec<Line<'static>> {
         if char_w == 0 || char_h == 0 { return vec![]; }
         let mode = self.render_mode;
         let theme = &THEMES[self.active_theme(&timer.phase)];
@@ -362,6 +377,8 @@ impl Animation {
             progress: if journey > 1.0 { journey.fract() } else { journey },
             resting: timer.phase != crate::timer::Phase::Work,
             hour: local_hour(),
+            clock: show_clock.then(|| timer.format_remaining()),
+            paused: !timer.running,
         };
         let (pw, ph) = (mode.pw(char_w), mode.ph(char_h));
         let mut buf = new_buf(pw, ph);
@@ -387,7 +404,7 @@ mod tests {
             for (w, h) in [(1, 2), (3, 2), (9, 4), (20, 6), (60, 20), (300, 30), (40, 200)] {
                 for (progress, resting) in [(0.0, false), (0.5, false), (1.0, false), (0.5, true)] {
                     for tick in [0, 7, 650, 12_345] {
-                        let cue = Cue { tick, progress, resting, hour: 13.5 };
+                        let cue = Cue { tick, progress, resting, hour: 13.5, clock: Some("104:59".into()), paused: false };
                         if std::panic::catch_unwind(|| paint(theme, w, h, &cue)).is_err() { failed.push((theme, w, h, tick)); }
                     }
                 }
@@ -407,7 +424,7 @@ mod tests {
         let out = std::env::var("OUT").unwrap_or_else(|_| ".".into());
         for theme in list("SCENES", "8") { for tick in list("TICKS", "40") {
             for (resting, at) in [(false, list("AT", "0.5")), (true, list("REST", ""))] { for progress in at {
-                let buf = paint(theme as usize, w, h, &Cue { tick: tick as u64, progress, resting, hour: list("HOUR", "10.2")[0] });
+                let buf = paint(theme as usize, w, h, &Cue { tick: tick as u64, progress, resting, hour: list("HOUR", "10.2")[0], clock: std::env::var("CLOCK").ok().map(|c| if c == "tick" { let left = 1094 - (tick as u64 / 10).min(1094); format!("{:02}:{:02}", left / 60, left % 60) } else { c }), paused: std::env::var("PAUSED").is_ok() });
                 let mut file = format!("P6\n{w} {h}\n255\n").into_bytes();
                 for c in buf.iter().flatten() { if let Some(Color::Rgb(r, g, b)) = c { file.extend([r, g, b]); } else { file.extend([0, 0, 0]); } }
                 std::fs::write(format!("{out}/s{theme:02}_{}{progress:.2}_t{tick:05}.ppm", if resting { "rest" } else { "at" }), file).unwrap();

@@ -90,6 +90,27 @@ pub(super) fn fill_blossom(buf: &mut PixBuf, pw: usize, ph: usize, cue: &Cue) {
     cv.rect(post, 0, size, floor as i32 + 2 * size, tint(c(0xB8744A)));
     cv.rect(0, 0, cv.w, 3 * size, tint(c(0x5E3630)));
     cv.rect(0, 3 * size, cv.w, size, tint(c(0x9A5C3C)));
+    if let Some(time) = &cue.clock {
+        // A split cloth banner, one panel per digit, stirring at the hem
+        let wide = clock_w(time) + 8;
+        let x = (w * 0.335) as i32 - wide * size / 2;
+        cv.rect(x - 2 * size, 5 * size, (wide + 4) * size, size, tint(c(0xC88454)));
+        let cloth = if cue.resting { [c(0x8E3A54), c(0xB04E66)] } else { [c(0x24406E), c(0x345488)] };
+        for i in 0..wide {
+            let slit = (i - wide / 2).rem_euclid(9) == 0 && i > 2 && i < wide - 3;
+            let hem = 17 + (breeze * (t * 1.4 + i as f32 * 0.35).sin() * 0.9).round() as i32;
+            for j in 0..hem {
+                if slit && j > 14 { continue; }
+                let fold = (i as f32 * 0.7 + t * 1.1 + j as f32 * 0.12).sin() > 0.55;
+                cv.rect(x + i * size, (6 + j) * size, size, size, tint(if j == hem - 1 { scale(cloth[0], 0.75) } else { cloth[fold as usize] }));
+            }
+        }
+        let mut dx = 4;
+        for ch in time.chars() {
+            cv.digit(x + dx * size, 8 * size, size, ch, |_, _| (mix(tint(c(0xFFF8EC)), c(0xFFF0D0), 0.75 * dark), cue.lit()));
+            dx += glyph_w(ch) + 1;
+        }
+    }
     let bell = (w * 0.155, 10.0 * k);
     let swing = (breeze * (t * 1.9).sin() * 2.2).round() as i32;
     cv.rect(bell.0 as i32, 4 * size, size, 6 * size, tint(c(0xE8DCC8)));

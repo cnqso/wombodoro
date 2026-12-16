@@ -143,7 +143,7 @@ pub(super) fn fill_burrow(buf: &mut PixBuf, pw: usize, ph: usize, cue: &Cue) {
 
     // Things in the ground, waiting to be noticed
     let bright = |x: f32, y: f32| 0.50 + (light(x, y) * 1.1).min(0.9);
-    for (fx, dy, art) in [(0.36, -17.0, &FOSSIL[..]), (0.53, 13.5, &GEMS[..]), (0.70, -18.0, &BONE[..]), (0.28, 17.0, &BONE[..]), (0.80, 16.0, &FOSSIL[..])] {
+    for (fx, dy, art) in [(0.36, -17.0, &FOSSIL[..]), (if cue.clock.is_some() { 0.64 } else { 0.53 }, 13.5, &GEMS[..]), (0.70, -18.0, &BONE[..]), (if cue.clock.is_some() { 0.16 } else { 0.28 }, 17.0, &BONE[..]), (0.80, 16.0, &FOSSIL[..])] {
         let (x, y) = (w * fx, path(w * fx) + dy * k);
         let b = bright(x, y);
         let shine = 0.85 + 0.35 * wander(t * 1.6, 70);
@@ -153,6 +153,17 @@ pub(super) fn fill_burrow(buf: &mut PixBuf, pw: usize, ph: usize, cue: &Cue) {
             'c' => scale(c(0x2FA7A0), b * shine), 'C' => scale(c(0xA6FFF0), b * shine),
             _ => return None,
         }));
+    }
+    if let Some(time) = &cue.clock {
+        // Crystals grown into the bedrock
+        let x = (w * 0.42) as i32 - clock_w(time) * size / 2;
+        let y = (h - 14.0 * k) as i32;
+        cv.glow(w * 0.42, y as f32 + 5.5 * k, 30.0 * k, c(0x7A4AE8), 0.24 * cue.lit());
+        cv.clock(x, y, size, time, (c(0x1A1226), 0.85), |i, j| {
+            let facet = (i * 2 + j * 3).rem_euclid(7);
+            let shine = 0.88 + 0.22 * wander(t * 0.9 + i as f32 * 0.25, 75);
+            (scale([c(0xF0DCFF), c(0xC79CFF), c(0xB07CF4), c(0xC79CFF), c(0x9C66E4), c(0xC79CFF), c(0xDDBEFF)][facet as usize], shine), 0.35 + 0.65 * cue.lit())
+        });
     }
     // Roots
     for i in 0..9i64 {

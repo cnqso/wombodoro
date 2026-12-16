@@ -93,7 +93,7 @@ pub(super) fn fill_fire(buf: &mut PixBuf, pw: usize, ph: usize, cue: &Cue) {
         let y = floor - 10.0 * k - u * 34.0 * k;
         if inside(x, y) { cv.rect(x as i32, y as i32, size, size, mix(c(0xFFE9A0), c(0xC2381A), u)); }
     }
-    mantel(&mut cv, cx, shelf, half, k, size, t, cue.hour, blaze);
+    mantel(&mut cv, cx, shelf, half, k, size, t, cue, blaze);
     rug_and_cat(&mut cv, cx, h, floor, k, size, t, cue, blaze);
     cv.into_buf(buf);
 }
@@ -170,16 +170,20 @@ fn grate(cv: &mut Canvas, cx: f32, floor: f32, k: f32, size: i32, blaze: f32) {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn mantel(cv: &mut Canvas, cx: f32, shelf: f32, half: f32, k: f32, size: i32, t: f32, hour: f32, blaze: f32) {
+fn mantel(cv: &mut Canvas, cx: f32, shelf: f32, half: f32, k: f32, size: i32, t: f32, cue: &Cue, blaze: f32) {
+    let hour = cue.hour;
     let y = shelf as i32;
-    let long = (half + 15.0 * k).min(cv.w as f32 * 0.5 - k) as i32;
+    let long = (half + if cue.clock.is_some() { 18.0 } else { 15.0 } * k).min(cv.w as f32 * 0.5 - k) as i32;
     let x0 = cx as i32 - long;
     for (dy, tall, col) in [(0, 1, 0xC07E48), (1, 2, 0x8E5630), (3, 1, 0x5C341E)] {
         for x in 0..long * 2 { let g = 0.88 + 0.20 * noise(x as f32 / k / 9.0, dy as f32, 50); cv.rect(x0 + x, y + dy * size, 1, tall * size, scale(c(col), g * (0.62 + 0.28 * blaze))); }
     }
     let dim = 0.58 + 0.30 * blaze;
     let at = |u: f32| (cx + u * k) as i32;
-    // Clock
+    let spread = if cue.clock.is_some() { 6.0 } else { 0.0 }; // the timer needs more of the shelf
+    if let Some(time) = &cue.clock {
+        nixie(cv, time, cx as i32, y, size, t, cue, dim);
+    } else {
     let (fx, fy) = (cx + 0.5 * k, shelf - 8.0 * k);
     cv.rect(at(-6.0), y - 2 * size, 13 * size, 2 * size, scale(c(0x6E4024), dim));
     cv.disc(fx, fy, 7.5 * k, 7.5 * k, scale(c(0x8E5630), dim));
@@ -190,15 +194,16 @@ fn mantel(cv: &mut Canvas, cx: f32, shelf: f32, half: f32, k: f32, size: i32, t:
         let (s, co) = (turn * 6.28319).sin_cos();
         for d in 0..size { cv.line((fx - 0.5, fy - 0.5 + d as f32), (fx - 0.5 + s * len * k, fy - 0.5 + d as f32 - co * len * k), col); }
     }
-    cv.sprite(at(-27.0), y - 9 * size, size, false, &FERN, |ch| Some(scale(match ch { 'l' => c(0x6AA84A), 'L' => c(0x3E7A3A), 'p' => c(0xC8704A), 'P' => c(0x9A4E34), _ => return None }, dim)));
-    let mut x = at(15.0);
+    }
+    cv.sprite(at(-27.0 - spread), y - 9 * size, size, false, &FERN, |ch| Some(scale(match ch { 'l' => c(0x6AA84A), 'L' => c(0x3E7A3A), 'p' => c(0xC8704A), 'P' => c(0x9A4E34), _ => return None }, dim)));
+    let mut x = at(15.0 + spread);
     for (i, col) in [0xB8423A, 0x3A7A74, 0xD8A040, 0x4A5AA0, 0x8A3A62].into_iter().enumerate() {
         let (wide, tall) = (2 + (i % 2) as i32, 8 + [0, 2, 1, 3, 0][i]);
         cv.rect(x, y - tall * size, wide * size, tall * size, scale(c(col), dim));
         cv.rect(x, y - (tall - 2) * size, wide * size, size, scale(c(0xF0DCA0), dim));
         x += wide * size;
     }
-    for (u, tall) in [(-36.0, 7), (32.0, 5), (36.0, 8)] {
+    for (u, tall) in [(-36.0 - spread * 0.67, 7), (32.0 + spread * 0.5, 5), (36.0 + spread * 0.67, 8)] {
         let x = at(u);
         if (u.abs() + 2.0) * k > long as f32 { continue; }
         cv.rect(x - size, y - size, 4 * size, size, scale(c(0xC8963C), dim));
@@ -209,6 +214,32 @@ fn mantel(cv: &mut Canvas, cx: f32, shelf: f32, half: f32, k: f32, size: i32, t:
         cv.glow(x as f32 + k, fy as f32 - 2.0 * k, 12.0 * k, c(0xFFA850), 0.34 + 0.08 * wander(t * 6.0, tall as u64));
         cv.rect(x, fy - 2 * size, 2 * size, 2 * size, c(0xFFC850));
         cv.rect(x + lean * size, fy - 4 * size, size, 2 * size, c(0xFFF0B0));
+    }
+}
+
+/// The time left, in glowing tubes on a wooden base.
+#[allow(clippy::too_many_arguments)]
+fn nixie(cv: &mut Canvas, time: &str, cx: i32, shelf: i32, size: i32, t: f32, cue: &Cue, dim: f32) {
+    let wide = time.chars().map(|ch| glyph_w(ch) + 2).sum::<i32>() + 2;
+    let x = cx - wide * size / 2;
+    cv.rect(x, shelf - 3 * size, wide * size, 3 * size, scale(c(0x8E5630), dim));
+    cv.rect(x, shelf - 3 * size, wide * size, size, scale(c(0xC88A50), dim));
+    let mut dx = 1;
+    for (n, ch) in time.chars().enumerate() {
+        let w = glyph_w(ch) + 2;
+        let (left, top) = (x + dx * size, shelf - 17 * size);
+        if ch != ':' {
+            cv.rect(left, top + size, w * size, 13 * size, c(0x1E1420));
+            cv.rect(left + size, top, (w - 2) * size, size, c(0x4A3A4A));
+            cv.rect(left, top + 2 * size, size, 10 * size, c(0x5A4652));
+            cv.rect(left, shelf - 4 * size, w * size, size, scale(c(0xC8963C), dim));
+            // The unlit wires of the other digits
+            cv.digit(left + size, top + 2 * size, size, '8', |_, _| (c(0x6A3A2A), 0.30));
+        }
+        let hum = cue.lit() * (0.93 + 0.07 * wander(t * 7.0, 80 + n as u64));
+        cv.digit(left + size, top + 2 * size, size, ch, |_, j| (mix(c(0xFFE29A), c(0xFF9A38), (j - 5).abs() as f32 / 6.0), hum));
+        cv.glow(left as f32 + w as f32 * 0.5 * size as f32, top as f32 + 7.5 * size as f32, 10.0 * size as f32, c(0xFF7A20), 0.26 * hum);
+        dx += w;
     }
 }
 

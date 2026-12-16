@@ -69,6 +69,12 @@ pub(super) fn fill_aurora(buf: &mut PixBuf, pw: usize, ph: usize, cue: &Cue) {
         }
     }
 
+    // Drawn before the land, so the lake mirrors it
+    if let Some(time) = &cue.clock {
+        let x = (w * 0.5) as i32 - clock_w(time) * size / 2;
+        cv.clock(x, (h * 0.10) as i32, size, time, (c(0x061020), 0.55 * cue.lit()), |_, j| (mix(c(0xFFFFFF), c(0xB4FFDC), j as f32 / 10.0), 0.95 * cue.lit()));
+    }
+
     // Two ranges of snowy mountains, tinted by the light above
     let wash = mix(c(0x8FA8D8), c(0x8FF0D0), power * 0.55);
     for (n, (base, tall, wide)) in [(0.60, 0.25, 25.0), (0.645, 0.15, 15.0)].into_iter().enumerate() {

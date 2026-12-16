@@ -58,6 +58,13 @@ pub(super) fn fill_sunset(buf: &mut PixBuf, pw: usize, ph: usize, cue: &Cue) {
         for (dx, dy, r) in [(-2.0, -1.0, 1.6), (1.6, 1.8, 1.8)] { cv.disc(mx + dx * k, my + dy * k, r * k, r * k, c(0xD0CCC0)); }
     } else if late < 0.75 { birds(&mut cv, w, h, k, size, t); }
 
+    if let Some(time) = &cue.clock {
+        let x = (w * 0.24) as i32 - clock_w(time) * size / 2;
+        let edge = mix(mix(c(0x6A5A86), c(0x2E1646), ease(0.0, 0.5, late)), c(0x060818), night);
+        let (top, bottom) = (mix(c(0xFFFDEE), c(0xE8ECFF), night), mix(mix(c(0xFFE8AE), c(0xFFAE70), late), c(0x9FB2E6), night));
+        cv.clock(x, (h * 0.09) as i32, size, time, (edge, 0.45 * cue.lit()), |_, j| (mix(top, bottom, j as f32 / 10.0), 0.95 * cue.lit()));
+    }
+
     // Ranges of mountains; each nearer one is darker and crisper
     for (n, (base, tall, wide, haze)) in [(0.555, 0.30, 31.0, 0.62), (0.575, 0.21, 22.0, 0.38), (0.585, 0.11, 13.0, 0.14)].into_iter().enumerate() {
         let top = |x: f32| {

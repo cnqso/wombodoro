@@ -490,6 +490,7 @@ fn run(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, endless: bool, cfg
     let break_theme = cfg.break_theme.unwrap_or(cfg.theme);
     let countdown_beeps = cfg.countdown_beeps;
     let notifications = cfg.notifications;
+    let scene_clock = cfg.scene_clock;
     let bar_mode_override: Option<RenderMode> = match cfg.bar_style.as_deref() {
         Some("braille") => Some(RenderMode::Braille),
         Some("quarter") => Some(RenderMode::Quarter),
@@ -576,7 +577,7 @@ fn run(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, endless: bool, cfg
             });
             let muted = pre_mute_volume.is_some();
             let pending_label = pending_config.as_ref().map(|(_, name)| name.as_str());
-            ui::draw(f, &timer, &anim, show_help, edit_state.as_ref(), profile_picker.as_ref(), label_state.as_ref(), prompt.as_ref(), startup, volume, endless, fl, task_label.as_deref(), pending_label, update_notice.as_deref(), bar_mode_override, config_warnings.as_deref(), muted, audio.sfx_muted, &phase_colors, whats_new.as_ref().map(|(l, s)| (l.as_slice(), *s)), fortune_state.as_ref().map(|(t, s)| (t.as_str(), *s)), daily_goal_mins, today_mins);
+            ui::draw(f, &timer, &anim, show_help, edit_state.as_ref(), profile_picker.as_ref(), label_state.as_ref(), prompt.as_ref(), startup, volume, endless, fl, task_label.as_deref(), pending_label, update_notice.as_deref(), bar_mode_override, scene_clock, config_warnings.as_deref(), muted, audio.sfx_muted, &phase_colors, whats_new.as_ref().map(|(l, s)| (l.as_slice(), *s)), fortune_state.as_ref().map(|(t, s)| (t.as_str(), *s)), daily_goal_mins, today_mins);
         })?;
 
         let effective_tick = if timer.running

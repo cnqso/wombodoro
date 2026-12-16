@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.0-cnqso.1] - 2026-12-16
+### Added
+- The time left is drawn into each scene: a neon sign, nixie tubes, lanterns, crystals, an illuminated wagon and so on. It dims while the timer is paused
+- `scene_clock = false` keeps the time in the header. Small windows and braille mode always do
+
+---
+
 ## [0.11.0-cnqso.1] - 2026-12-16
 ### Added
 - Command prompt on `:` with completion (`Tab`), history (`↑` / `↓`) and unique prefixes: `scene`, `focus`, `break`, `long`, `vol`, `sfx`, `task`, `pause`, `skip`, `reset`, `mute`, `quit`

@@ -76,10 +76,10 @@ impl EditState {
     }
 }
 
-pub fn draw(f: &mut Frame, timer: &Timer, anim: &Animation, show_help: bool, edit_state: Option<&EditState>, profile_picker: Option<&ProfilePickerState>, label_state: Option<&LabelState>, prompt: Option<&Prompt>, startup: bool, volume: f32, endless: bool, vol_flash: (bool, bool), task_label: Option<&str>, pending_label: Option<&str>, update_notice: Option<&str>, bar_mode_override: Option<RenderMode>, config_warnings: Option<&[String]>, muted: bool, sfx_muted: bool, phase_colors: &PhaseColors, whats_new: Option<(&[String], usize)>, fortune: Option<(&str, usize)>, daily_goal_mins: u64, today_mins: u64) {
+pub fn draw(f: &mut Frame, timer: &Timer, anim: &Animation, show_help: bool, edit_state: Option<&EditState>, profile_picker: Option<&ProfilePickerState>, label_state: Option<&LabelState>, prompt: Option<&Prompt>, startup: bool, volume: f32, endless: bool, vol_flash: (bool, bool), task_label: Option<&str>, pending_label: Option<&str>, update_notice: Option<&str>, bar_mode_override: Option<RenderMode>, scene_clock: bool, config_warnings: Option<&[String]>, muted: bool, sfx_muted: bool, phase_colors: &PhaseColors, whats_new: Option<(&[String], usize)>, fortune: Option<(&str, usize)>, daily_goal_mins: u64, today_mins: u64) {
     let area = f.area();
     if endless {
-        draw_animation(f, timer, anim, area);
+        draw_animation(f, timer, anim, false, area);
         if show_help { draw_endless_help(f, area); }
         if let Some(v) = update_notice { draw_update_notice(f, area, v); }
         if vol_flash.0 || vol_flash.1 { draw_endless_volume(f, area, volume, vol_flash.1, muted); }
@@ -96,8 +96,9 @@ pub fn draw(f: &mut Frame, timer: &Timer, anim: &Animation, show_help: bool, edi
         .split(area);
 
     let bar_mode = bar_mode_override.unwrap_or(anim.render_mode);
-    draw_header(f, timer, rows[0], volume, sfx_muted, vol_flash, task_label, pending_label, phase_colors, daily_goal_mins, today_mins);
-    draw_animation(f, timer, anim, rows[1]);
+    let scene_clock = scene_clock && anim.clock_fits(rows[1].width as usize, rows[1].height as usize);
+    draw_header(f, timer, rows[0], !scene_clock, volume, sfx_muted, vol_flash, task_label, pending_label, phase_colors, daily_goal_mins, today_mins);
+    draw_animation(f, timer, anim, scene_clock, rows[1]);
     draw_progress(f, timer, anim, bar_mode, rows[2]);
 
     if show_help {
@@ -128,7 +129,7 @@ pub fn draw(f: &mut Frame, timer: &Timer, anim: &Animation, show_help: bool, edi
     }
 }
 
-fn draw_header(f: &mut Frame, timer: &Timer, area: Rect, volume: f32, sfx_muted: bool, vol_flash: (bool, bool), task_label: Option<&str>, pending_label: Option<&str>, phase_colors: &PhaseColors, daily_goal_mins: u64, today_mins: u64) {
+fn draw_header(f: &mut Frame, timer: &Timer, area: Rect, show_time: bool, volume: f32, sfx_muted: bool, vol_flash: (bool, bool), task_label: Option<&str>, pending_label: Option<&str>, phase_colors: &PhaseColors, daily_goal_mins: u64, today_mins: u64) {
     let color = phase_colors.for_phase(&timer.phase);
     let phase_str = match timer.phase {
         Phase::Work => "F",
@@ -156,7 +157,7 @@ fn draw_header(f: &mut Frame, timer: &Timer, area: Rect, volume: f32, sfx_muted:
     ]);
     f.render_widget(Paragraph::new(left), cols[0]);
     f.render_widget(
-        Paragraph::new(Span::styled(timer.format_remaining(), Style::default().fg(color).add_modifier(Modifier::BOLD)))
+        Paragraph::new(Span::styled(if show_time { timer.format_remaining() } else { String::new() }, Style::default().fg(color).add_modifier(Modifier::BOLD)))
             .alignment(Alignment::Center),
         cols[1],
     );
@@ -193,8 +194,8 @@ fn draw_header(f: &mut Frame, timer: &Timer, area: Rect, volume: f32, sfx_muted:
     f.render_widget(Paragraph::new(Line::from(spans)).alignment(Alignment::Right), cols[2]);
 }
 
-fn draw_animation(f: &mut Frame, timer: &Timer, anim: &Animation, area: Rect) {
-    let lines = anim.render_lines(timer, area.width as usize, area.height as usize);
+fn draw_animation(f: &mut Frame, timer: &Timer, anim: &Animation, show_clock: bool, area: Rect) {
+    let lines = anim.render_lines(timer, show_clock, area.width as usize, area.height as usize);
     f.render_widget(Paragraph::new(lines).alignment(Alignment::Center), area);
 }
 

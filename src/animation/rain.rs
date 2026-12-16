@@ -61,12 +61,17 @@ pub(super) fn fill_rain(buf: &mut PixBuf, pw: usize, ph: usize, cue: &Cue) {
     let warmth = |x: f32, y: f32| lamps.iter().map(|l| 1.0 / (1.0 + ((x - l).powi(2) + (y - street + 27.0 * k).powi(2)) / (150.0 * k * k))).sum::<f32>();
     let mut x = -6 * size;
     let mut i = 0i64;
+    let mut roof = (f32::MAX, 0, 0); // distance from where the sign wants to be, ridge x, ridge y
     while x < cv.w {
         let wide = 25 + (rnd(i, 20) * 12.0) as i32;
-        house(&mut cv, i, x, wide, street as i32, size, t, evening, wet, &warmth);
+        let peak = house(&mut cv, i, x, wide, street as i32, size, t, evening, wet, &warmth);
+        let middle = x + wide * size / 2;
+        let away = (middle as f32 - w * 0.36).abs() + if peak < 21 * size { w } else { 0.0 };
+        if away < roof.0 { roof = (away, middle, peak); }
         x += wide * size;
         i += 1;
     }
+    if let Some(time) = &cue.clock { neon(&mut cv, time, roof.1, roof.2, size, t, cue); }
     for &lx in &lamps {
         let (x, y) = (lx as i32, street as i32);
         cv.rect(x, y - 24 * size, size, 25 * size, c(0x14162A));
@@ -120,7 +125,7 @@ pub(super) fn fill_rain(buf: &mut PixBuf, pw: usize, ph: usize, cue: &Cue) {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn house(cv: &mut Canvas, i: i64, x: i32, wide: i32, street: i32, size: i32, t: f32, evening: f32, wet: f32, warmth: &impl Fn(f32, f32) -> f32) {
+fn house(cv: &mut Canvas, i: i64, x: i32, wide: i32, street: i32, size: i32, t: f32, evening: f32, wet: f32, warmth: &impl Fn(f32, f32) -> f32) -> i32 {
     let floors = 2 + (rnd(i, 21) > 0.25) as i32 + (rnd(i, 21) > 0.80) as i32;
     let tall = floors * 12 + 1;
     let top = street - tall * size;
@@ -213,6 +218,27 @@ fn house(cv: &mut Canvas, i: i64, x: i32, wide: i32, street: i32, size: i32, t: 
     part(cv, wide - 8, y + 1, 4, 9, door);
     part(cv, wide - 8, y + 1, 4, 2, c(0xC89A50));
     part(cv, wide - 5, y + 6, 1, 1, c(0xF2D080));
+    top - rise * size
+}
+
+/// The time in neon, on a frame bolted to the roof ridge.
+fn neon(cv: &mut Canvas, time: &str, middle: i32, ridge: i32, size: i32, t: f32, cue: &Cue) {
+    let wide = clock_w(time) + 6;
+    let x = middle - wide * size / 2;
+    let y = (ridge - 18 * size).max(size);
+    for dx in [4, wide - 5] { cv.rect(x + dx * size, y + 15 * size, size, ridge + 9 * size - y - 15 * size, c(0x1A1C30)); }
+    cv.rect(x, y, wide * size, 15 * size, c(0x12142A));
+    for (dx, dy, w, h) in [(0, 0, wide, 1), (0, 14, wide, 1), (0, 0, 1, 15), (wide - 1, 0, 1, 15)] { cv.rect(x + dx * size, y + dy * size, w * size, h * size, c(0x3A3E60)); }
+    let tube = if cue.resting { c(0x58F0E0) } else { c(0xFF5A8C) };
+    // An old sign: now and then it stutters
+    let buzz = if wander(t * 0.6, 70) > 0.93 && (t * 10.0) as i32 % 3 == 0 { 0.55 } else { 1.0 };
+    let on = cue.lit() * buzz;
+    cv.glow(middle as f32, y as f32 + 7.5 * size as f32, 31.0 * size as f32, tube, 0.34 * on);
+    let mut dx = 3;
+    for ch in time.chars() {
+        cv.digit(x + dx * size, y + 2 * size, size, ch, |_, j| (mix(mix(tube, c(0xFFFFFF), 0.55), tube, j as f32 / 12.0), on));
+        dx += glyph_w(ch) + 1;
+    }
 }
 
 /// Someone walks home now and then; the umbrella closes when the rain does.

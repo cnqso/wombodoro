@@ -80,6 +80,30 @@ pub(super) fn fill_leaves(buf: &mut PixBuf, pw: usize, ph: usize, cue: &Cue) {
 
     great_tree(&mut cv, cx, &mound, h, k, size, t, shed, gust);
 
+    if let Some(time) = &cue.clock {
+        // A carved board, hung from the right-hand bough
+        let wide = clock_w(time) + 8;
+        let swing = (gust * (t * 0.9).sin() * 1.3).round() as i32;
+        let (x, y) = (cx as i32 + 19 * size + swing * size, (h * 0.40) as i32);
+        for dx in [5, wide - 6] {
+            let drop = y - (h * 0.14) as i32;
+            for j in 0..drop { cv.rect(x + dx * size - swing * size * (drop - j) / drop, y - j, size, 1, c(0xD8B070)); }
+        }
+        for j in 0..17 { for i in 0..wide {
+            if (i == 0 || i == wide - 1) && (j == 0 || j == 16) { continue; }
+            let grain = noise(i as f32 / 9.0, j as f32 / 1.3, 70);
+            let rim = j == 0 || i == 0;
+            let col = if rim { c(0xD89A5C) } else if j == 16 || i == wide - 1 { c(0x4A2A22) } else { scale(c(0x9A6240), 0.84 + 0.26 * (grain * 3.0).floor() / 2.0) };
+            cv.rect(x + i * size, y + j * size, size, size, col);
+        } }
+        let mut dx = 4;
+        for ch in time.chars() {
+            cv.digit(x + dx * size, y + 4 * size, size, ch, |_, _| (c(0x3A1C18), 0.8 * cue.lit()));
+            cv.digit(x + dx * size, y + 3 * size, size, ch, |_, j| (mix(c(0xFFF0C0), c(0xF2C070), j as f32 / 10.0), cue.lit()));
+            dx += glyph_w(ch) + 1;
+        }
+    }
+
     // Leaves in the air: falling while you work, spiralling back up on a break
     let many = (w * h / (200.0 * k * k)) as i64;
     for i in 0..many {

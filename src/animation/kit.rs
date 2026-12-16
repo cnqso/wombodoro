@@ -55,6 +55,28 @@ pub fn band(v: f32, n: f32, px: i32, py: i32) -> f32 {
 /// Pixels per unit of artwork: scenes are drawn for about 84 rows and doubled on big screens.
 pub fn unit(h: usize) -> i32 { ((h as f32 / 84.0).round() as i32).max(1) }
 
+/// Digits for the clock, 7 by 11.
+const DIGITS: [[&str; 11]; 10] = [
+    [".#####.", "#######", "##...##", "##...##", "##...##", "##...##", "##...##", "##...##", "##...##", "#######", ".#####."],
+    ["...##..", "..###..", ".####..", "...##..", "...##..", "...##..", "...##..", "...##..", "...##..", ".######", ".######"],
+    [".#####.", "#######", "##...##", ".....##", "....###", "...###.", "..###..", ".###...", "###....", "#######", "#######"],
+    [".#####.", "#######", "##...##", ".....##", "..####.", "..####.", ".....##", ".....##", "##...##", "#######", ".#####."],
+    ["....###", "...####", "..##.##", ".##..##", "##...##", "##...##", "#######", "#######", ".....##", ".....##", ".....##"],
+    ["#######", "#######", "##.....", "##.....", "######.", "#######", ".....##", ".....##", "##...##", "#######", ".#####."],
+    ["..####.", ".#####.", "###....", "##.....", "######.", "#######", "##...##", "##...##", "##...##", "#######", ".#####."],
+    ["#######", "#######", ".....##", "....##.", "....##.", "...##..", "...##..", "..##...", "..##...", "..##...", "..##..."],
+    [".#####.", "#######", "##...##", "##...##", ".#####.", ".#####.", "##...##", "##...##", "##...##", "#######", ".#####."],
+    [".#####.", "#######", "##...##", "##...##", "##...##", "#######", ".######", ".....##", "....###", ".#####.", ".####.."],
+];
+const COLON: [&str; 11] = ["..", "..", "..", "##", "##", "..", "..", "##", "##", "..", ".."];
+pub const DIGIT_H: i32 = 11;
+
+fn glyph(ch: char) -> &'static [&'static str; 11] { ch.to_digit(10).map_or(&COLON, |d| &DIGITS[d as usize]) }
+
+/// Width of a glyph, then of a whole time such as "24:59", in art pixels.
+pub fn glyph_w(ch: char) -> i32 { glyph(ch)[0].len() as i32 }
+pub fn clock_w(text: &str) -> i32 { text.chars().map(|c| glyph_w(c) + 1).sum::<i32>() - 1 }
+
 pub const CAT: [&str; 12] = [
     "........f..f..", "........ffff..", "........fefe..", "........ffffn.", ".......ffff...", "......fffff...",
     ".....ffffff...", "....fffffff...", "....fffffff...", "...ffffffff...", "...ffffffff...", "...ffff.f.ff..",
@@ -136,6 +158,33 @@ impl Canvas {
                 self.rect(x + (i + lean) * size, y + (j as i32 + lift) * size, size, size, col);
             }
         }
+    }
+
+    /// One digit (or colon). `ink` gives the colour and opacity for each art pixel of it.
+    pub fn digit(&mut self, x: i32, y: i32, size: i32, ch: char, ink: impl Fn(i32, i32) -> (C, f32)) {
+        for (j, row) in glyph(ch).iter().enumerate() { for (i, bit) in row.chars().enumerate() {
+            if bit != '#' { continue; }
+            let (col, a) = ink(i as i32, j as i32);
+            for q in 0..size * size { self.blend(x + i as i32 * size + q % size, y + j as i32 * size + q / size, col, a); }
+        } }
+    }
+
+    /// The whole time with a soft dark edge, so it reads against any sky.
+    pub fn clock(&mut self, x: i32, y: i32, size: i32, text: &str, edge: (C, f32), ink: impl Fn(i32, i32) -> (C, f32)) {
+        let (w, h) = (clock_w(text) + 2, DIGIT_H + 2);
+        let mut solid = vec![false; (w * h) as usize];
+        let mut left = 1;
+        for ch in text.chars() {
+            for (j, row) in glyph(ch).iter().enumerate() { for (i, bit) in row.chars().enumerate() { if bit == '#' { solid[((j as i32 + 1) * w + left + i as i32) as usize] = true; } } }
+            left += glyph_w(ch) + 1;
+        }
+        let on = |i: i32, j: i32| i >= 0 && j >= 0 && i < w && j < h && solid[(j * w + i) as usize];
+        for j in 0..h { for i in 0..w {
+            let (col, a) = if on(i, j) { ink(i - 1, j - 1) }
+                else if (-1..=1).any(|dj| (-1..=1).any(|di| on(i + di, j + dj))) { edge }
+                else { continue };
+            for q in 0..size * size { self.blend(x + (i - 1) * size + q % size, y + (j - 1) * size + q / size, col, a); }
+        } }
     }
 
     /// Mirror everything above `shore` into the water below it. `shift` bends each row sideways.

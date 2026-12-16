@@ -15,6 +15,7 @@ pub struct ProfileConfig {
 pub struct AppConfig {
     pub theme: usize,
     pub render_mode: String,
+    pub scene_clock: bool,
     pub focus_theme: Option<usize>,
     pub break_theme: Option<usize>,
     pub focus: u64,
@@ -56,6 +57,7 @@ impl Default for AppConfig {
         Self {
             theme: 0,
             render_mode: "half".into(),
+            scene_clock: true,
             focus_theme: None,
             break_theme: None,
             focus: 25,
@@ -154,6 +156,9 @@ const DEFAULT_CONFIG: &str = r##"# wombodoro configuration
 
 # Render mode: "half", "quarter", or "braille"
 # render_mode = "half"
+
+# Show the time left inside the scene; small windows and braille mode keep it in the header
+# scene_clock = true
 
 # Lock the progress bar to a specific style regardless of render mode: "half", "quarter", "braille"
 # bar_style = "half"
@@ -584,6 +589,9 @@ fn build_config_content(config: &AppConfig, explicit: &std::collections::HashSet
             "# render_mode = \"half\"",
             &format!("render_mode = \"{}\"", config.render_mode),
         );
+    }
+    if config.scene_clock != d.scene_clock || explicit.contains("scene_clock") {
+        set(&mut out, "# scene_clock = true", &format!("scene_clock = {}", config.scene_clock));
     }
     if config.bar_style.is_some() || explicit.contains("bar_style") {
         let s = config.bar_style.as_deref().unwrap_or("half");

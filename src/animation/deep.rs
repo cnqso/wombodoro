@@ -123,6 +123,19 @@ fn sub(cv: &mut Canvas, w: f32, h: f32, k: f32, t: f32, size: i32, cue: &Cue, da
     let blade = [4, 2, 1, 2][(cue.tick % 4) as usize];
     cv.rect(x as i32, y as i32 + (8 - blade) * size, size, 2 * blade * size, scale(c(0xD05A4A), lit));
     cv.glow(x + 13.0 * k, y + 7.5 * k, 15.0 * k, c(0xFFC860), 0.12 + 0.16 * dark);
+    if let Some(time) = &cue.clock {
+        // Blown in bubbles, hanging over the hatch
+        let tx = (x + 12.0 * k) as i32 - clock_w(time) * size / 2;
+        let ty = (y - 19.0 * k + 1.2 * k * (t * 0.8 + 1.0).sin()) as i32;
+        cv.clock(tx, ty, size, time, (mix(c(0x0E5A86), c(0x050A22), dark), 0.50 * cue.lit()), |i, j| {
+            let film = (i + j * 2 + (t * 1.5) as i32).rem_euclid(6) == 0;
+            (if film { c(0xFFFFFF) } else { mix(c(0xE6FFFF), c(0xA6ECF8), j as f32 / 10.0) }, 0.95 * cue.lit())
+        });
+        for i in 0..5 {
+            let u = (t * 0.35 + i as f32 / 5.0).fract();
+            cv.blend((x + (12.0 + 2.0 * (u * 6.0 + i as f32).sin()) * k) as i32, (y - u * 7.0 * k) as i32, c(0xE4FBFF), 0.8);
+        }
+    }
     for i in 0..10i64 {
         let life = t * 0.5 + rnd(i, 51) * 4.0;
         let (n, u) = (life as i64, life.fract());

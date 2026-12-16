@@ -134,7 +134,7 @@ pub(super) fn fill_train(buf: &mut PixBuf, pw: usize, ph: usize, cue: &Cue) {
     }
     cv.rect(0, rail as i32 + size, pw as i32, size, c(0x2B2A40));
 
-    train(&mut cv, w, rail, k, size, t, cue.resting, dawn);
+    train(&mut cv, w, rail, k, size, t, cue, dawn);
 
     // Pines rushing past in front
     for i in 0..8i64 {
@@ -153,16 +153,21 @@ pub(super) fn fill_train(buf: &mut PixBuf, pw: usize, ph: usize, cue: &Cue) {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn train(cv: &mut Canvas, w: f32, rail: f32, k: f32, size: i32, t: f32, back: bool, dawn: f32) {
+fn train(cv: &mut Canvas, w: f32, rail: f32, k: f32, size: i32, t: f32, cue: &Cue, dawn: f32) {
+    let back = cue.resting;
     let jolt = if (t * 1.6).fract() < 0.12 { size } else { 0 };
     let top = rail as i32 + size - 17 * size;
-    let length = 36 + 3 * 33;
+    // Where each carriage starts, then the engine. The middle one carries the time if there is one.
+    let board = cue.clock.as_ref().map_or(33, |time| clock_w(time) + 11);
+    let start = [0, 33, 33 + board, 66 + board];
+    let front = start[3];
+    let length = 36 + front;
     // x within the train, 0 at its tail; mirrored when running back
     let origin = (w * 0.5) as i32 - length * size / 2;
     let place = |u: i32, wide: i32| origin + if back { length - u - wide } else { u } * size;
 
     // Smoke trails from the funnel and thins out
-    let funnel = place(99 + 31, 1) as f32;
+    let funnel = place(front + 31, 1) as f32;
     let away = if back { 1.0 } else { -1.0 };
     for i in 0..34 {
         let age = i as f32 + (t * 5.0).fract();
@@ -181,9 +186,13 @@ fn train(cv: &mut Canvas, w: f32, rail: f32, k: f32, size: i32, t: f32, back: bo
         } }
     }
 
-    for car in 0..3 {
+    for car in 0..3i32 {
+        let u0 = start[car as usize];
+        if let (1, Some(time)) = (car, &cue.clock) {
+            wagon(cv, time, place(u0, board - 1), top + 4 * size, board - 1, size, t, cue);
+            continue;
+        }
         let body = [c(0x24506B), c(0x7B2B38), c(0x24506B)][car as usize];
-        let u0 = car * 33;
         let y = top + 4 * size + if car % 2 == 0 { jolt } else { 0 };
         let mut part = |du: i32, dy: i32, wide: i32, tall: i32, col: C| cv.rect(place(u0 + du, wide), y + dy * size, wide * size, tall * size, col);
         part(1, 0, 30, 1, c(0x39375A));
@@ -210,13 +219,13 @@ fn train(cv: &mut Canvas, w: f32, rail: f32, k: f32, size: i32, t: f32, back: bo
             for d in 0..5 * size { for dx in 0..3 * size { cv.blend(x + dx, rail as i32 + 2 * size + d, c(0xFFC766), 0.30 - 0.055 * (d / size) as f32); } }
         }
     }
-    let ex = place(99, 36);
+    let ex = place(front, 36);
     cv.sprite(ex, top, size, back, &ENGINE, |ch| Some(match ch {
         'k' => c(0x1B1A2E), 'r' => c(0x3E8A5E), 'R' => c(0x2A6B48), 'g' => c(0xE0B45A),
         'w' => c(0xFFB84A), 'y' => c(0xFFF6C8), _ => return None,
     }));
     // Headlight
-    let lamp = (place(99 + 35, 1) as f32, top as f32 + 8.0 * k);
+    let lamp = (place(front + 35, 1) as f32, top as f32 + 8.0 * k);
     cv.glow(lamp.0, lamp.1, 12.0 * k, c(0xFFF0B0), 0.55 * (1.0 - dawn * 0.6));
     for d in 0..(60.0 * k) as i32 {
         let u = d as f32 / (60.0 * k);
@@ -233,10 +242,34 @@ fn train(cv: &mut Canvas, w: f32, rail: f32, k: f32, size: i32, t: f32, back: bo
         let (s, co) = spin.sin_cos();
         cv.line((x - co * r * 0.7, axle + 2.0 * k - r - s * r * 0.7), (x + co * r * 0.7, axle + 2.0 * k - r + s * r * 0.7), c(0x14121F));
     };
-    for car in 0..3 { for u in [4, 9, 22, 27] { wheel(car * 33 + u, 1.9 * k, false); } }
-    for u in [6, 14, 22] { wheel(99 + u, 3.2 * k, true); }
-    for u in [28, 32] { wheel(99 + u, 1.9 * k, true); }
+    for car in 0..3 { for u in [4, 9, 22, 27] { if car != 1 || cue.clock.is_none() { wheel(start[car] + u, 1.9 * k, false); } } }
+    if cue.clock.is_some() { for u in [4, 9, board - 11, board - 6] { wheel(start[1] + u, 1.9 * k, false); } }
+    for u in [6, 14, 22] { wheel(front + u, 3.2 * k, true); }
+    for u in [28, 32] { wheel(front + u, 1.9 * k, true); }
     let (s, co) = spin.sin_cos();
-    let rod = |u: i32| (place(99 + u, 1) as f32 + co * 1.6 * k, axle - 1.2 * k + s * 1.6 * k);
+    let rod = |u: i32| (place(front + u, 1) as f32 + co * 1.6 * k, axle - 1.2 * k + s * 1.6 * k);
     for d in 0..size { let (a, b) = (rod(6), rod(22)); cv.line((a.0, a.1 + d as f32), (b.0, b.1 + d as f32), c(0xD8D6EC)); }
+}
+
+/// A flat wagon carrying the time in light bulbs.
+#[allow(clippy::too_many_arguments)]
+fn wagon(cv: &mut Canvas, time: &str, x: i32, y: i32, wide: i32, size: i32, t: f32, cue: &Cue) {
+    let mut part = |dx: i32, dy: i32, w: i32, h: i32, col: C| cv.rect(x + dx * size, y + dy * size, w * size, h * size, col);
+    part(0, 8, wide, 2, c(0x232136));
+    part(0, 8, wide, 1, c(0xE0B45A));
+    for dx in [3, wide - 5] { part(dx, 5, 2, 3, c(0x39375A)); }
+    part(1, -9, wide - 2, 15, c(0x7B2B38));
+    part(1, -9, wide - 2, 1, c(0xE0B45A));
+    part(1, 5, wide - 2, 1, c(0x4E1C28));
+    part(2, -8, wide - 4, 13, c(0x1A1426));
+    // Bulbs chasing round the frame
+    for i in 0..wide / 3 { for (n, dy) in [(0, -9), (1, 5)] {
+        if (i + n + (t * 3.0) as i32) % 3 == 0 && !cue.paused { part(2 + i * 3, dy, 1, 1, c(0xFFF2C0)); }
+    } }
+    cv.glow(x as f32 + wide as f32 * 0.5 * size as f32, y as f32 - 1.5 * size as f32, 27.0 * size as f32, c(0xFFB040), 0.22 * cue.lit());
+    let mut dx = (wide - clock_w(time)) / 2;
+    for ch in time.chars() {
+        cv.digit(x + dx * size, y - 7 * size, size, ch, |i, j| (if (i + j) % 2 == 0 { c(0xFFE08A) } else { c(0xFFC450) }, cue.lit()));
+        dx += glyph_w(ch) + 1;
+    }
 }
