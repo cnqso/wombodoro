@@ -17,7 +17,7 @@ pub enum Command {
 
 /// Name and what it takes, in the order they are offered.
 const COMMANDS: [(&str, &str); 12] = [
-    ("scene", "name"), ("focus", "minutes"), ("break", "minutes"), ("long", "minutes"), ("vol", "0-100"), ("sfx", "0-100"),
+    ("scene", "name"), ("focus", "minutes"), ("break", "minutes"), ("long", "minutes"), ("ambiance", "0-100"), ("sfx", "0-100"),
     ("task", "name, or nothing to clear"), ("pause", ""), ("skip", ""), ("reset", ""), ("mute", ""), ("quit", ""),
 ];
 
@@ -44,12 +44,18 @@ fn pick<'a>(options: &[&'a str], typed: &str, kind: &str) -> Result<&'a str, Str
     }
 }
 
+/// Other names people reach for, on top of the ones offered.
+fn alias(name: &str) -> &str {
+    let name_lower = name.to_lowercase();
+    if ["volume", "ambience"].iter().any(|a| a.starts_with(&name_lower)) && !"ambiance".starts_with(&name_lower) { "ambiance" } else { name }
+}
+
 /// `Ok(None)` for an empty line.
 pub fn parse(line: &str) -> Result<Option<Command>, String> {
     let line = line.trim();
     if line.is_empty() { return Ok(None); }
     let (name, arg) = line.split_once(' ').map_or((line, ""), |(n, a)| (n, a.trim()));
-    let name = pick(&COMMANDS.map(|c| c.0), name, "command")?;
+    let name = pick(&COMMANDS.map(|c| c.0), alias(name), "command")?;
     let minutes = || match arg.parse::<u64>() {
         Ok(n) if (1..=1439).contains(&n) => Ok(n),
         _ => Err(format!("{name} needs a number of minutes")),
@@ -68,7 +74,7 @@ pub fn parse(line: &str) -> Result<Option<Command>, String> {
         "focus" => Command::Focus(minutes()?),
         "break" => Command::Break(minutes()?),
         "long" => Command::Long(minutes()?),
-        "vol" => Command::Vol(percent()?),
+        "ambiance" => Command::Vol(percent()?),
         "sfx" => Command::Sfx(percent()?),
         "task" => Command::Task((!arg.is_empty()).then(|| arg.to_string())),
         "pause" => Command::Key(' '),
@@ -97,7 +103,7 @@ pub fn complete(line: &str) -> Option<String> {
 pub fn hint(line: &str) -> String {
     match line.split_once(' ') {
         None => matching(COMMANDS.iter().map(|c| c.0), line).join("  "),
-        Some((name, arg)) => match pick(&COMMANDS.map(|c| c.0), name, "command") {
+        Some((name, arg)) => match pick(&COMMANDS.map(|c| c.0), alias(name), "command") {
             Ok("scene") => matching(scene_names().into_iter(), arg).join("  "),
             Ok(name) if arg.is_empty() => COMMANDS.iter().find(|c| c.0 == name).map_or("", |c| c.1).to_string(),
             _ => String::new(),
@@ -114,7 +120,8 @@ mod tests {
         assert_eq!(parse("scene aurora"), Ok(Some(Command::Scene(5))));
         assert_eq!(parse("sc au"), Ok(Some(Command::Scene(5))));
         assert_eq!(parse("focus 50"), Ok(Some(Command::Focus(50))));
-        assert_eq!(parse("vol 40%"), Ok(Some(Command::Vol(0.4))));
+        for line in ["ambiance 40", "ambience 40", "amb 40", "vol 40%", "volume 40"] { assert_eq!(parse(line), Ok(Some(Command::Vol(0.4))), "{line}"); }
+        assert_eq!(parse("ambiance 0"), Ok(Some(Command::Vol(0.0))));
         assert_eq!(parse("task write the report"), Ok(Some(Command::Task(Some("write the report".into())))));
         assert_eq!(parse("task"), Ok(Some(Command::Task(None))));
         assert_eq!(parse("q"), Ok(Some(Command::Key('q'))));

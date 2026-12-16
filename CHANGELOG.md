@@ -5,6 +5,9 @@
 - The time left is drawn into each scene: a neon sign, nixie tubes, lanterns, crystals, an illuminated wagon and so on. It dims while the timer is paused
 - `scene_clock = false` keeps the time in the header. Small windows and braille mode always do
 
+### Changed
+- `:ambiance` sets the scene's sound level; `:vol` still works
+
 ### Fixed
 - Chimney, train and teacup smoke starts at its source instead of swaying away from it
 - The cabin chimney is easier to see, and the town's chimneys smoke

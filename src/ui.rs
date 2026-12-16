@@ -418,8 +418,8 @@ fn draw_help(f: &mut Frame, area: Rect) {
         ("r / gg",   "reset timer"),
         ("p",        "switch profile"),
         ("t",        "set task label"),
-        ("[  ]",     "volume down / up"),
-        ("m",        "mute ambience"),
+        ("[  ]",     "ambiance down / up"),
+        ("m",        "mute ambiance"),
         ("M",        "mute sound effects"),
         ("← → / h l", "cycle theme"),
         ("↑ ↓ / j k", "cycle render mode"),
@@ -476,8 +476,8 @@ fn draw_update_notice(f: &mut Frame, area: Rect, version: &str) {
 fn draw_endless_help(f: &mut Frame, area: Rect) {
     let rows: &[(&str, &str)] = &[
         ("space",    "pause / resume"),
-        ("[  ]",     "volume down / up"),
-        ("m",        "mute ambience"),
+        ("[  ]",     "ambiance down / up"),
+        ("m",        "mute ambiance"),
         ("M",        "mute sound effects"),
         ("← → h l", "cycle theme"),
         ("↑ ↓ j k", "cycle render mode"),

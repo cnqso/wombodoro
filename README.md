@@ -23,8 +23,8 @@ cargo install --git https://github.com/cnqso/wombodoro --locked
 | `t` | Name the current task |
 | `←` `→` | Change scene |
 | `↑` `↓` | Change pixel style |
-| `[` `]` | Ambience volume |
-| `m` / `M` | Mute ambience / sound effects |
+| `[` `]` | Ambiance volume |
+| `m` / `M` | Mute ambiance / sound effects |
 | `:` | Command, such as `:scene aurora` or `:focus 50` |
 | `?` | Help |
 | `q` | Quit |
@@ -38,7 +38,7 @@ Settings are in `~/.config/wombodoro/config.toml`. The file is created on first 
 ```toml
 focus_theme = 8        # 0-11: waves, rain, leaves, stars, fire, aurora, blossom, sunset, burrow, train, deep, lanterns
 break_theme = 4
-volume = 0.4           # ambience
+volume = 0.4           # ambiance
 sfx_volume = 1.0       # chimes and menu sounds
 
 [profiles.deep]

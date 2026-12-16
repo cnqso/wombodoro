@@ -178,10 +178,10 @@ const DEFAULT_CONFIG: &str = r##"# wombodoro configuration
 
 # ── Audio ─────────────────────────────────────────────────────────────────────
 
-# Starting volume of the ambience (0.0–1.0)
+# Starting volume of the ambiance (0.0–1.0)
 # volume = 1.0
 
-# Volume of chimes, countdown and menu sounds (0.0–1.0) — separate, so quiet ambience keeps a clear chime
+# Volume of chimes, countdown and menu sounds (0.0–1.0) — separate, so quiet ambiance keeps a clear chime
 # sfx_volume = 1.0
 
 # Play a sound when you navigate menus and press keys
