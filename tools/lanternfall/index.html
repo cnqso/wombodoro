@@ -9,7 +9,6 @@
 const JOBS = [
   ...[0,1,2,3].map(i => ['heal' + i, 'heal', 3.4]),          // the potion is randomised, so keep a few takes
   ...['cursor','confirm','cancel','decide','open','close','tab','equip','unequip','error','start'].map(n => [n, n, 1.8]),
-  ...MISHEBERAKH.map((_, i) => ['tick' + i, 'tick', 1.2, i]),
 ];
 function seed(str){                                             // seeded noise, so re-rendering gives the same files
   let a = [...str].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619), 2166136261);

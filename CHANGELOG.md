@@ -7,6 +7,7 @@
 
 ### Changed
 - `:ambiance` sets the scene's sound level; `:vol` still works
+- The countdown, volume keys and timer values all use the single cursor tone; the rising scale is gone, also from the lantern scene's ambiance
 
 ### Fixed
 - Chimney, train and teacup smoke starts at its source instead of swaying away from it

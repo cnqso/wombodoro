@@ -57,14 +57,6 @@ impl EditState {
         }
     }
 
-    /// The number the cursor is on, as shown on screen.
-    pub fn selected_value(&self) -> u64 {
-        match self.fields.get(self.selected) {
-            Some(&(h, m)) => if self.unit == 0 { h } else { m },
-            None => self.long_break_interval as u64,
-        }
-    }
-
     pub fn to_config(&self) -> TimerConfig {
         let to_secs = |(h, m): (u64, u64)| (h * 60 + m).max(1) * 60;
         TimerConfig {

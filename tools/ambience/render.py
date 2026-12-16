@@ -161,30 +161,25 @@ def deep():
 
 
 def lanterns():
-    """Harbour water, a murmur of people, and a few plucked notes in D misheberakh."""
+    """Harbour water, a murmur of people, and now and then a single plucked note."""
     a = Loop(40)
     lap = lambda: a.noise(band(260, 1500, -0.9)) * a.slow(.15, 1, .55)
     a.bed(lap(), lap(), 0.26)
     a.bed(a.noise(band(45, 200, -0.8)), a.noise(band(45, 200, -0.8)), 0.14)
     murmur = lambda: a.noise(band(300, 800, -0.5)) * a.slow(.0, 1, 3.5) * a.slow(.3, 1, .2)
     a.bed(murmur(), murmur(), 0.045)
-    scale = np.array([0, 2, 3, 6, 7, 9, 10, 12, 14, 15, 18])
 
-    def pluck(at, step, gain, pan):
-        f = 293.66 * 2 ** (scale[step] / 12)
+    def pluck(at, gain, pan):
+        f = 392.0  # G, two octaves under the menu cursor
         t, e = env(3.2, 0.002, 0.62)
-        bend = 2 ** (np.exp(-t / .010) / 12)  # falls in from a half step above, like the menu tick
-        ph = 2 * np.pi * np.cumsum(f * bend) / RATE
+        ph = 2 * np.pi * f * t
         x = sum(np.sin(ph * n * (1 + .0004 * n * n)) * np.exp(-t * n * 1.5) / n ** 1.25 for n in range(1, 8))
         a.put(at, x * e, gain, pan)
-    phrases = [(1.0, [4, 5, 4, 3]), (7.6, [2, 3, 4]), (13.8, [7, 6, 5, 4, 3]), (21.2, [0, 2, 3, 4]), (27.6, [8, 7, 5, 6]), (34.0, [4, 3, 2, 0])]
-    for at, notes in phrases:
-        for i, s in enumerate(notes):
-            pluck(at, s, 0.105 * rng.uniform(.7, 1), .3 * (-1) ** i)
-            at += rng.choice([.42, .84, 1.26], p=[.45, .40, .15])
+    for i, at in enumerate([1.5, 7.2, 8.0, 13.6, 24.4, 25.2, 30.8, 36.4]):
+        pluck(at, 0.10 * rng.uniform(.7, 1), .3 * (-1) ** i)
     t, e = env(6, 0.004, 1.7)
     for n, g in [(1, 1), (2.0, .5), (2.76, .32), (5.4, .14)]:  # the clock tower, once
-        a.put(17.6, np.sin(2 * np.pi * 146.8 * n * t) * e * np.exp(-t * n * .3), 0.05 * g, -.5)
+        a.put(17.6, np.sin(2 * np.pi * 196.0 * n * t) * e * np.exp(-t * n * .3), 0.05 * g, -.5)
     a.echo([(0.23, .28), (0.47, .20), (0.81, .12)])
     a.save("lanterns", -28)
 

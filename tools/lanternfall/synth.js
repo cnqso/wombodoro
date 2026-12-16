@@ -1,7 +1,6 @@
 // Lanternfall SPU: the Web Audio synth behind every chime and menu sound in this fork.
-// Lifted unchanged from the Lanternfall Pause Menu page. All sounds are synthesised; no samples.
+// Lifted from the Lanternfall Pause Menu page. All sounds are synthesised; no samples.
 const NOTE = {C6:1046.5,E6:1318.5,G6:1568,B6:1975.5,C7:2093,E7:2637,G7:3136,C8:4186};
-const MISHEBERAKH = [0,2,3,6,7,9,10,12,14,15,18];   // klezmer misheberakh on D: minor third, then the raised fourth
 const cfg = {vol:8, echo:5, rev:5, shrill:true, monitor:true};
 
 function makeNoise(c){
@@ -148,11 +147,6 @@ const SFX = {
     noise(s, {t, len:.01, peak:.22, tau:.0015, filt:[['highpass',3000]], send:.2});
     tone(s, {t, f:NOTE.B6, wave:'odd', peak:.15, tau:.014, len:.08, send:.5});
     tone(s, {t:t+.03, f:NOTE.E7, wave:'odd', peak:.15, tau:.02, len:.12, send:.5});
-  },
-  tick(s, t, v=5){
-    noise(s, {t, len:.008, peak:.18, tau:.0012, filt:[['highpass',3500]], send:.1});
-    const f = 1174.7*Math.pow(2, MISHEBERAKH[v]/12);   // D6 root
-    tone(s, {t, f:f*Math.pow(2, 1/12), to:f, glide:.018, wave:'odd', peak:.2, tau:.014, len:.1, send:.45});   // drops in from a half step above, a tiny krekhts
   },
   error(s, t){
     [[0,220],[.085,196]].forEach(([d, f]) => {

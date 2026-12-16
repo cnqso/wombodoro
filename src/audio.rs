@@ -23,12 +23,6 @@ macro_rules! track {
 /// Takes of the break chime. It is partly random, like a real potion, so rotate them.
 const HEAL: [&[u8]; 4] = [fx!("heal0"), fx!("heal1"), fx!("heal2"), fx!("heal3")];
 
-/// D misheberakh, low to high.
-const TICKS: [&[u8]; 11] = [
-    fx!("tick0"), fx!("tick1"), fx!("tick2"), fx!("tick3"), fx!("tick4"), fx!("tick5"),
-    fx!("tick6"), fx!("tick7"), fx!("tick8"), fx!("tick9"), fx!("tick10"),
-];
-
 /// One loop per theme, in THEMES order. Adding a theme without a track won't compile.
 const TRACKS: [&[u8]; THEME_COUNT] = [
     track!("waves"), track!("rain"), track!("leaves"), track!("stars"),
@@ -54,8 +48,6 @@ pub enum Sfx {
     Unequip,
     Error,
     Start,
-    /// A step on the scale. Steps past the top start again from the bottom.
-    Tick(u64),
 }
 
 impl Sfx {
@@ -72,7 +64,6 @@ impl Sfx {
             Sfx::Unequip => fx!("unequip"),
             Sfx::Error => fx!("error"),
             Sfx::Start => fx!("start"),
-            Sfx::Tick(step) => TICKS[(step % TICKS.len() as u64) as usize],
         }
     }
 }
@@ -125,13 +116,9 @@ impl Audio {
         }
     }
 
-    /// Volume keys: climbs the scale with the level, buzzes when already at the end.
+    /// Volume keys: the cursor tone, or a buzz when already at the end.
     pub fn volume_step(&self, before: f32, after: f32) {
-        if before == after {
-            self.menu(Sfx::Error);
-        } else {
-            self.menu(Sfx::Tick((after * 10.0).round() as u64));
-        }
+        self.menu(if before == after { Sfx::Error } else { Sfx::Cursor });
     }
 
     /// The timer has just moved into `phase`: a potion for a break, game start for work.
@@ -147,13 +134,13 @@ impl Audio {
         self.play(&format!("chime {phase:?}"), clip, true);
     }
 
-    /// Countdown at the end of a break; `step` counts up from 0.
-    pub fn countdown(&self, step: u64) {
+    /// One tone for each of the last seconds of a break.
+    pub fn countdown(&self) {
         let clip = match &self.beep_sound {
             Some(path) => Clip::File(path.clone()),
-            None => Clip::Embedded(Sfx::Tick(step).bytes()),
+            None => Clip::Embedded(Sfx::Cursor.bytes()),
         };
-        self.play(&format!("countdown {step}"), clip, false);
+        self.play("countdown", clip, false);
     }
 
     fn play(&self, what: &str, clip: Clip, duck: bool) {
@@ -259,7 +246,6 @@ mod tests {
             let len = seconds(s.bytes());
             assert!((0.2..1.0).contains(&len), "{s:?} is {len}s");
         }
-        for step in 0..11 { assert!(seconds(Tick(step).bytes()) < 0.5); }
         for take in HEAL { assert!((1.5..3.0).contains(&seconds(take))); }
     }
 
@@ -270,12 +256,6 @@ mod tests {
             let ten_seconds = d.sample_rate() as usize * d.channels() as usize * 10;
             assert!(d.take(ten_seconds).any(|s| s.unsigned_abs() > 300), "track {i} is silent");
         }
-    }
-
-    #[test]
-    fn ticks_wrap_past_the_top_of_the_scale() {
-        assert_eq!(Sfx::Tick(11).bytes(), Sfx::Tick(0).bytes());
-        assert_ne!(Sfx::Tick(10).bytes(), Sfx::Tick(0).bytes());
     }
 
     #[test]

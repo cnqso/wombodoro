@@ -806,7 +806,7 @@ fn run(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, endless: bool, cfg
                                 }
                                 KeyCode::Char(c) if c.is_ascii_digit() => {
                                     es.typing_buf.push(c);
-                                    audio.menu(Sfx::Tick(c.to_digit(10).unwrap_or(0) as u64));
+                                    audio.menu(Sfx::Cursor);
                                     if es.selected < 3 {
                                         if es.typing_buf.len() > 2 { es.typing_buf.remove(0); }
                                         let max = if es.unit == 0 { 23u64 } else { 59u64 };
@@ -847,7 +847,7 @@ fn run(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, endless: bool, cfg
                                     } else {
                                         es.long_break_interval = (es.long_break_interval + 1).min(99);
                                     }
-                                    audio.menu(Sfx::Tick(es.selected_value()));
+                                    audio.menu(Sfx::Cursor);
                                 }
                                 KeyCode::Down | KeyCode::Char('j') => {
                                     es.typing_buf.clear();
@@ -862,7 +862,7 @@ fn run(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, endless: bool, cfg
                                     } else {
                                         if es.long_break_interval > 1 { es.long_break_interval -= 1; }
                                     }
-                                    audio.menu(Sfx::Tick(es.selected_value()));
+                                    audio.menu(Sfx::Cursor);
                                 }
                                 _ => {}
                             }
@@ -1052,7 +1052,7 @@ fn run(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, endless: bool, cfg
                     let rem = timer.remaining().as_secs();
                     if rem > 0 && rem <= countdown_beeps && last_beep_sec != Some(rem) {
                         last_beep_sec = Some(rem);
-                        audio.countdown(countdown_beeps - rem);
+                        audio.countdown();
                     }
                 }
 
