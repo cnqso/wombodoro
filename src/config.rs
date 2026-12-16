@@ -19,6 +19,8 @@ pub struct AppConfig {
     pub short_break: u64,
     pub long_break: u64,
     pub volume: f32,
+    pub sfx_volume: f32,
+    pub menu_sounds: bool,
     pub long_break_interval: u32,
     pub auto_start: bool,
     pub countdown_beeps: u64,
@@ -55,11 +57,13 @@ impl Default for AppConfig {
             short_break: 5,
             long_break: 15,
             volume: 1.0,
+            sfx_volume: 1.0,
+            menu_sounds: true,
             long_break_interval: 4,
             auto_start: false,
             countdown_beeps: 5,
             notifications: false,
-            update_check: true,
+            update_check: false,
             bar_style: None,
             default_profile: None,
             profiles: std::collections::HashMap::new(),
@@ -105,7 +109,7 @@ fn known_keys() -> Vec<&'static str> {
     keys
 }
 
-const DEFAULT_CONFIG: &str = r##"# tomodoro configuration
+const DEFAULT_CONFIG: &str = r##"# wombodoro configuration
 # All values shown are defaults. Uncomment and edit to customise.
 #
 # To add a new key: update AppConfig (field), Default::default (value),
@@ -160,29 +164,35 @@ const DEFAULT_CONFIG: &str = r##"# tomodoro configuration
 
 # ── Audio ─────────────────────────────────────────────────────────────────────
 
-# Starting volume (0.0–1.0)
+# Starting volume of the ambience (0.0–1.0)
 # volume = 1.0
+
+# Volume of chimes, countdown and menu sounds (0.0–1.0) — separate, so quiet ambience keeps a clear chime
+# sfx_volume = 1.0
+
+# Play a sound when you navigate menus and press keys
+# menu_sounds = true
 
 # Countdown beep seconds at end of each break
 # countdown_beeps = 5
 
-# Custom effect sounds — path to an audio file (ogg, mp3, wav, flac)
-# Files can be placed in ~/.config/tomodoro/sounds/effects/
-# bell_sound = "~/.config/tomodoro/sounds/effects/bell.mp3"
-# beep_sound = "~/.config/tomodoro/sounds/effects/beep.mp3"
+# Replace the phase chimes (bell_sound) or the countdown (beep_sound) with an audio file (ogg, mp3, wav, flac)
+# Files can be placed in ~/.config/wombodoro/sounds/effects/
+# bell_sound = "~/.config/wombodoro/sounds/effects/bell.mp3"
+# beep_sound = "~/.config/wombodoro/sounds/effects/beep.mp3"
 
 # ── Integrations ─────────────────────────────────────────────────────────────
 
 # Path to write status JSON; enables status bar integration and --pause/--skip IPC
-# bar_path = "/tmp/tomodoro.json"
+# bar_path = "/tmp/wombodoro.json"
 # Send SIGRTMIN+N to the status bar process after each write for instant updates
 # bar_signal = 5
 
 # Desktop notifications via notify-send on phase end
 # notifications = false
 
-# Check crates.io for a newer version on startup (via cargo search)
-# update_check = true
+# Check crates.io for a newer upstream version on startup. Off in this fork: installing it would replace the fork
+# update_check = false
 
 # ── Profiles ─────────────────────────────────────────────────────────────────
 
@@ -214,19 +224,19 @@ impl AppConfig {
         let text = match std::fs::read_to_string(&path) {
             Ok(t) => t,
             Err(e) => {
-                eprintln!("tomodoro: cannot read config {}: {}", path.display(), e);
+                eprintln!("wombodoro: cannot read config {}: {}", path.display(), e);
                 std::process::exit(1);
             }
         };
 
         let table = match text.parse::<toml::Value>() {
             Err(e) => {
-                eprintln!("tomodoro: config syntax error in {}:\n  {}", path.display(), e);
+                eprintln!("wombodoro: config syntax error in {}:\n  {}", path.display(), e);
                 std::process::exit(1);
             }
             Ok(toml::Value::Table(t)) => t,
             Ok(_) => {
-                eprintln!("tomodoro: config must be a TOML table ({})", path.display());
+                eprintln!("wombodoro: config must be a TOML table ({})", path.display());
                 std::process::exit(1);
             }
         };
@@ -234,7 +244,7 @@ impl AppConfig {
         let mut config: AppConfig = match toml::from_str(&text) {
             Ok(c) => c,
             Err(e) => {
-                eprintln!("tomodoro: config error in {}:\n  {}", path.display(), e);
+                eprintln!("wombodoro: config error in {}:\n  {}", path.display(), e);
                 std::process::exit(1);
             }
         };
@@ -340,6 +350,12 @@ impl AppConfig {
                 "volume = {} is out of range (0.0–1.0)", self.volume
             )));
             self.volume = 1.0;
+        }
+        if self.sfx_volume < 0.0 || self.sfx_volume > 1.0 {
+            fixed.push(("sfx_volume".into(), format!(
+                "sfx_volume = {} is out of range (0.0–1.0)", self.sfx_volume
+            )));
+            self.sfx_volume = 1.0;
         }
         if self.theme > 7 {
             fixed.push(("theme".into(), format!(
@@ -584,18 +600,24 @@ fn build_config_content(config: &AppConfig, explicit: &std::collections::HashSet
     if (config.volume - d.volume).abs() > 1e-4 || explicit.contains("volume") {
         set(&mut out, "# volume = 1.0", &format!("volume = {}", fmt_float(config.volume)));
     }
+    if (config.sfx_volume - d.sfx_volume).abs() > 1e-4 || explicit.contains("sfx_volume") {
+        set(&mut out, "# sfx_volume = 1.0", &format!("sfx_volume = {}", fmt_float(config.sfx_volume)));
+    }
+    if config.menu_sounds != d.menu_sounds || explicit.contains("menu_sounds") {
+        set(&mut out, "# menu_sounds = true", &format!("menu_sounds = {}", config.menu_sounds));
+    }
     if config.countdown_beeps != d.countdown_beeps || explicit.contains("countdown_beeps") {
         set(&mut out, "# countdown_beeps = 5", &format!("countdown_beeps = {}", config.countdown_beeps));
     }
     if let Some(ref s) = config.bell_sound {
-        set(&mut out, "# bell_sound = \"~/.config/tomodoro/sounds/effects/bell.mp3\"", &format!("bell_sound = \"{}\"", s));
+        set(&mut out, "# bell_sound = \"~/.config/wombodoro/sounds/effects/bell.mp3\"", &format!("bell_sound = \"{}\"", s));
     }
     if let Some(ref s) = config.beep_sound {
-        set(&mut out, "# beep_sound = \"~/.config/tomodoro/sounds/effects/beep.mp3\"", &format!("beep_sound = \"{}\"", s));
+        set(&mut out, "# beep_sound = \"~/.config/wombodoro/sounds/effects/beep.mp3\"", &format!("beep_sound = \"{}\"", s));
     }
     // Integrations
     if let Some(ref s) = config.bar_path {
-        set(&mut out, "# bar_path = \"/tmp/tomodoro.json\"", &format!("bar_path = \"{}\"", s));
+        set(&mut out, "# bar_path = \"/tmp/wombodoro.json\"", &format!("bar_path = \"{}\"", s));
     }
     if let Some(n) = config.bar_signal {
         set(&mut out, "# bar_signal = 5", &format!("bar_signal = {}", n));
@@ -604,7 +626,7 @@ fn build_config_content(config: &AppConfig, explicit: &std::collections::HashSet
         set(&mut out, "# notifications = false", &format!("notifications = {}", config.notifications));
     }
     if config.update_check != d.update_check || explicit.contains("update_check") {
-        set(&mut out, "# update_check = true", &format!("update_check = {}", config.update_check));
+        set(&mut out, "# update_check = false", &format!("update_check = {}", config.update_check));
     }
     // Profiles
     if let Some(ref s) = config.default_profile {
@@ -670,5 +692,5 @@ fn config_path() -> std::path::PathBuf {
             let home = std::env::var("HOME").unwrap_or_else(|_| ".".into());
             std::path::PathBuf::from(home).join(".config")
         });
-    base.join("tomodoro/config.toml")
+    base.join("wombodoro/config.toml")
 }

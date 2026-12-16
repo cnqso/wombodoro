@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.8.0-cnqso.1] - 2026-12-16
+First release of the cnqso fork, renamed from tomodoro to **wombodoro**. Command, config (`~/.config/wombodoro`) and data (`~/.local/share/wombodoro`) all use the new name.
+### Added
+- Lanternfall sound set, synthesised in `tools/lanternfall` (no samples): a potion chime when focus ends, a game-start chime when a break ends, and a countdown that climbs D misheberakh
+- Menu sounds for navigation, editing, volume, themes, popups, pause and resume; turn off with `menu_sounds = false`
+- `sfx_volume` — level of chimes, countdown and menu sounds, separate from the ambience
+- `M` mutes sound effects
+- Ambience dips while a phase chime plays
+- `tools/wombodoro` launcher, which rebuilds when the source has changed
+
+### Changed
+- `m` and `[` / `]` now affect only the ambience, so a quiet session still ends with an audible chime
+- Skipping a break with `n` plays the start-of-focus chime (it was silent)
+- `update_check` is off by default: it looks for upstream releases, and installing one would replace the fork
+- All playback moved to `src/audio.rs` and runs on one output stream
+
+### Removed
+- The old bell and beep
+
+---
+
 ## [0.7.2] - 2026-06-06
 ### Fixed
 - Popup keypress lag — help, fortune, profile picker, and edit menus now use the 100ms tick rate regardless of timer state; keypresses register instantly instead of waiting up to 1s

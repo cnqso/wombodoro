@@ -1,0 +1,25 @@
+#!/bin/sh
+# Runs the newest build of this checkout, rebuilding first if anything changed.
+# Put it on your PATH:  ln -sf "$PWD/tools/wombodoro" ~/.local/bin/wombodoro
+repo=$(dirname "$(dirname "$(readlink -f "$0")")")
+bin=$repo/target/release/wombodoro
+stamp=$repo/target/release/.last-build
+
+changed() {
+    [ ! -x "$bin" ] || [ ! -e "$stamp" ] || [ -n "$(cd "$repo" &&
+        find src sounds Cargo.toml Cargo.lock SUMMARY.md -newer "$stamp" -print -quit)" ]
+}
+
+if changed; then
+    cargo=$(command -v cargo || echo /opt/homebrew/opt/rustup/bin/cargo)
+    mkdir -p "$repo/target/release"
+    touch "$stamp.new"    # taken before building, so edits made meanwhile trigger another build
+    if (cd "$repo" && CARGO_TARGET_DIR="$repo/target" "$cargo" build --release) >&2; then
+        mv "$stamp.new" "$stamp"
+    elif [ -x "$bin" ]; then
+        echo "wombodoro: build failed, running the last good one" >&2
+    else
+        exit 1
+    fi
+fi
+exec "$bin" "$@"

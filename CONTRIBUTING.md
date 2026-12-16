@@ -1,10 +1,10 @@
-# Contributing to tomodoro
+# Contributing to wombodoro
 
 ## Setup
 
 ```sh
-git clone https://github.com/linuskelsey/tomodoro
-cd tomodoro
+git clone https://github.com/cnqso/wombodoro
+cd wombodoro
 cargo build
 ```
 
@@ -26,7 +26,9 @@ sudo apt install libasound2-dev
 
 | File | Purpose |
 |------|---------|
-| `src/main.rs` | Event loop, input handling, audio threads, app state |
+| `src/main.rs` | Event loop, input handling, app state |
+| `src/audio.rs` | All sound output: ambience, chimes, menu sounds |
+| `tools/lanternfall/` | Synth and renderer for `sounds/effects` |
 | `src/ui.rs` | All ratatui rendering and popup functions |
 | `src/config.rs` | `AppConfig` struct, TOML load, validation, migration |
 | `src/history.rs` | Session logging to JSON, history display, daily totals |
@@ -63,4 +65,4 @@ See [ROADMAP.md](ROADMAP.md) for upcoming features open for contribution.
 
 ## Reporting issues
 
-Open an issue on [GitHub](https://github.com/linuskelsey/tomodoro/issues).
+Open an issue on [GitHub](https://github.com/cnqso/wombodoro/issues).

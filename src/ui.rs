@@ -56,6 +56,14 @@ impl EditState {
         }
     }
 
+    /// The number the cursor is on, as shown on screen.
+    pub fn selected_value(&self) -> u64 {
+        match self.fields.get(self.selected) {
+            Some(&(h, m)) => if self.unit == 0 { h } else { m },
+            None => self.long_break_interval as u64,
+        }
+    }
+
     pub fn to_config(&self) -> TimerConfig {
         let to_secs = |(h, m): (u64, u64)| (h * 60 + m).max(1) * 60;
         TimerConfig {
@@ -67,7 +75,7 @@ impl EditState {
     }
 }
 
-pub fn draw(f: &mut Frame, timer: &Timer, anim: &Animation, show_help: bool, edit_state: Option<&EditState>, profile_picker: Option<&ProfilePickerState>, label_state: Option<&LabelState>, startup: bool, volume: f32, endless: bool, vol_flash: (bool, bool), task_label: Option<&str>, pending_label: Option<&str>, update_notice: Option<&str>, bar_mode_override: Option<RenderMode>, config_warnings: Option<&[String]>, muted: bool, phase_colors: &PhaseColors, whats_new: Option<(&[String], usize)>, fortune: Option<(&str, usize)>, daily_goal_mins: u64, today_mins: u64) {
+pub fn draw(f: &mut Frame, timer: &Timer, anim: &Animation, show_help: bool, edit_state: Option<&EditState>, profile_picker: Option<&ProfilePickerState>, label_state: Option<&LabelState>, startup: bool, volume: f32, endless: bool, vol_flash: (bool, bool), task_label: Option<&str>, pending_label: Option<&str>, update_notice: Option<&str>, bar_mode_override: Option<RenderMode>, config_warnings: Option<&[String]>, muted: bool, sfx_muted: bool, phase_colors: &PhaseColors, whats_new: Option<(&[String], usize)>, fortune: Option<(&str, usize)>, daily_goal_mins: u64, today_mins: u64) {
     let area = f.area();
     if endless {
         draw_animation(f, timer, anim, area);
@@ -86,7 +94,7 @@ pub fn draw(f: &mut Frame, timer: &Timer, anim: &Animation, show_help: bool, edi
         .split(area);
 
     let bar_mode = bar_mode_override.unwrap_or(anim.render_mode);
-    draw_header(f, timer, rows[0], volume, vol_flash, task_label, pending_label, phase_colors, daily_goal_mins, today_mins);
+    draw_header(f, timer, rows[0], volume, sfx_muted, vol_flash, task_label, pending_label, phase_colors, daily_goal_mins, today_mins);
     draw_animation(f, timer, anim, rows[1]);
     draw_progress(f, timer, anim, bar_mode, rows[2]);
 
@@ -115,7 +123,7 @@ pub fn draw(f: &mut Frame, timer: &Timer, anim: &Animation, show_help: bool, edi
     }
 }
 
-fn draw_header(f: &mut Frame, timer: &Timer, area: Rect, volume: f32, vol_flash: (bool, bool), task_label: Option<&str>, pending_label: Option<&str>, phase_colors: &PhaseColors, daily_goal_mins: u64, today_mins: u64) {
+fn draw_header(f: &mut Frame, timer: &Timer, area: Rect, volume: f32, sfx_muted: bool, vol_flash: (bool, bool), task_label: Option<&str>, pending_label: Option<&str>, phase_colors: &PhaseColors, daily_goal_mins: u64, today_mins: u64) {
     let color = phase_colors.for_phase(&timer.phase);
     let phase_str = match timer.phase {
         Phase::Work => "F",
@@ -139,6 +147,7 @@ fn draw_header(f: &mut Frame, timer: &Timer, area: Rect, volume: f32, vol_flash:
         Span::styled("[", bracket(vol_flash.0)),
         Span::styled(" ", Style::default().fg(dim)),
         Span::styled("]", bracket(vol_flash.1)),
+        Span::styled(if sfx_muted { "  sfx off" } else { "" }, Style::default().fg(dim)),
     ]);
     f.render_widget(Paragraph::new(left), cols[0]);
     f.render_widget(
@@ -344,7 +353,7 @@ fn draw_edit(f: &mut Frame, es: &EditState, area: Rect, startup: bool) {
 
     lines.push(Line::from(Span::styled(bot_hint, hint_dim)));
 
-    let title = if startup { " tomodoro " } else { " edit timers " };
+    let title = if startup { " wombodoro " } else { " edit timers " };
 
     f.render_widget(Clear, popup);
     f.render_widget(
@@ -386,7 +395,8 @@ fn draw_help(f: &mut Frame, area: Rect) {
         ("p",        "switch profile"),
         ("t",        "set task label"),
         ("[  ]",     "volume down / up"),
-        ("m",        "mute / unmute"),
+        ("m",        "mute ambience"),
+        ("M",        "mute sound effects"),
         ("← → / h l", "cycle theme"),
         ("↑ ↓ / j k", "cycle render mode"),
         ("q",        "quit"),
@@ -415,7 +425,7 @@ fn draw_help(f: &mut Frame, area: Rect) {
 }
 
 fn draw_update_notice(f: &mut Frame, area: Rect, version: &str) {
-    let msg = format!("  tomodoro v{} available  ", version);
+    let msg = format!("  upstream tomodoro v{} available  ", version);
     let w = (msg.len() as u16 + 2).min(area.width);
     let h = 3u16;
     let x = area.x + area.width.saturating_sub(w);
@@ -442,7 +452,8 @@ fn draw_endless_help(f: &mut Frame, area: Rect) {
     let rows: &[(&str, &str)] = &[
         ("space",    "pause / resume"),
         ("[  ]",     "volume down / up"),
-        ("m",        "mute / unmute"),
+        ("m",        "mute ambience"),
+        ("M",        "mute sound effects"),
         ("← → h l", "cycle theme"),
         ("↑ ↓ j k", "cycle render mode"),
         ("?",        "close help"),
@@ -561,7 +572,7 @@ fn draw_profile_picker(f: &mut Frame, pp: &ProfilePickerState, area: Rect) {
     f.render_widget(Clear, popup);
     f.render_widget(
         Paragraph::new(lines)
-            .block(Block::default().borders(Borders::ALL).border_style(Style::default().fg(Color::Rgb(150, 150, 150))).title(" tomodoro ")),
+            .block(Block::default().borders(Borders::ALL).border_style(Style::default().fg(Color::Rgb(150, 150, 150))).title(" wombodoro ")),
         popup,
     );
 }

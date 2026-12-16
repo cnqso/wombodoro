@@ -264,6 +264,8 @@ type FillFn = fn(&mut PixBuf, usize, usize, u64);
 
 struct Theme { fill: FillFn, color: Color }
 
+pub const THEME_COUNT: usize = THEMES.len();
+
 const THEMES: &[Theme] = &[
     Theme { fill: waves::fill_waves,   color: Color::Rgb(0,   120, 210) },
     Theme { fill: rain::fill_rain,     color: Color::Rgb(80,  130, 210) },

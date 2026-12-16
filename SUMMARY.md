@@ -1,3 +1,9 @@
-### Fixed
-- Popup menus use fast 100ms tick; keypresses no longer lag up to 1s when timer is paused
-- Fortune popup explicit background; animation no longer bleeds through in braille/quarter modes
+### New
+- Lanternfall chimes replace bell
+- Menu sounds on every key
+- Countdown climbs a klezmer scale
+- `M` mutes sound effects
+### Changed
+- `m` mutes ambience, not chimes
+- Ambience dips under chimes
+- `sfx_volume`, `menu_sounds` config options

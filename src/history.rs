@@ -106,7 +106,7 @@ pub fn print_history(full: bool) {
         println!("{:<11}  {:<task_w$}  {}  {}  {:<dur_w$}  {}", fmt_date(&r.day), task, start, r.last_end, fmt_duration(r.total_dur), r.count, task_w = task_w, dur_w = dur_w);
     }
     if !full && rows.len() > 20 {
-        println!("\n  {} older rows hidden — run `tomodoro history --full` to see all", rows.len() - 20);
+        println!("\n  {} older rows hidden — run `wombodoro history --full` to see all", rows.len() - 20);
     }
 }
 
@@ -153,7 +153,7 @@ fn history_path() -> std::path::PathBuf {
             let home = std::env::var("HOME").unwrap_or_else(|_| ".".into());
             std::path::PathBuf::from(home).join(".local/share")
         });
-    base.join("tomodoro/history.json")
+    base.join("wombodoro/history.json")
 }
 
 fn timestamp_now() -> String {
