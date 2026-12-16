@@ -3,9 +3,10 @@
 
 use super::{Cue, PixBuf, kit::*};
 
-const WALKER: [&str; 17] = [
-    ".....u.....", "...uuuuu...", "..uuuUuuu..", ".uuuuUuuuu.", "uuUuuUuuUuu", ".....k.....", "....hhk....", "....hhk....", "...ccck....",
-    "..cccckk...", "..ccccc....", "..ccccc....", "..ccccc....", "..ccccc....", "..ccccc....", "...b.b.....", "..bb.bb....",
+/// Facing right, down to the hem of the coat. Legs are drawn live.
+const WALKER: [&str; 15] = [
+    ".....u.....", "...uuuuu...", "..uuuUuuu..", ".uuuuUuuuu.", "uuUuuUuuUuu", "......k....", "...jjjk....", "...jhhk....", "...jhhk....",
+    "...ccck....", "..cccch....", "..ccccc....", "..ccccc....", "..ccccc....", "..ccccc....",
 ];
 
 pub(super) fn fill_rain(buf: &mut PixBuf, pw: usize, ph: usize, cue: &Cue) {
@@ -253,17 +254,26 @@ fn walker(cv: &mut Canvas, w: f32, street: f32, k: f32, size: i32, t: f32, wet: 
     let (n, u) = (lap as i64, lap.fract() * 46.0 / 30.0);
     if u > 1.0 { return; }
     let left = n % 2 == 1;
-    let x = if left { lerp(w + 8.0 * k, -14.0 * k, u) } else { lerp(-14.0 * k, w + 8.0 * k, u) } as i32;
-    let step = (t * 3.0) as i32 % 2;
-    let y = street as i32 - 14 * size - step * size / 2;
+    let gone = (u * (w / k + 22.0)) as i32; // whole art pixels, so the feet can match the ground
+    let x = if left { w as i32 + 8 * size - gone * size } else { gone * size - 14 * size };
+    let y = street as i32 - 14 * size;
+    // Columns are given as if facing right
+    let col = |c: i32| x + if left { 10 - c } else { c } * size;
+
+    // The planted foot slides back exactly as fast as the body moves on; the other swings past it
+    let p = gone % 4;
+    for (step, lifted, shade) in [(p - 2, p > 0, c(0x1C1A28)), (2 - p, false, c(0x2A2838))] {
+        let foot = y + if lifted { 15 } else { 16 } * size;
+        cv.rect(col(4 + step.signum()), y + 15 * size, size, size, shade);
+        cv.rect(col(4 + step), foot, size, size, c(0x0E0C18));
+        cv.rect(col(5 + step), foot, size, size, c(0x0E0C18));
+        if step.abs() == 2 { cv.rect(col(4 + step), y + 15 * size, size, size, shade); }
+    }
     let tint = [c(0xD84A4A), c(0xE8B040), c(0x4A8AC0)][(rnd(n, 60) * 3.0) as usize % 3];
-    cv.sprite(x, y, size, left, &WALKER[..15], |ch| Some(match ch {
+    cv.sprite(x, y, size, left, &WALKER, |ch| Some(match ch {
         'u' | 'U' | 'k' if wet < 0.3 => return None,
-        'u' => tint, 'U' => scale(tint, 0.75), 'k' => c(0x1A1A2A), 'h' => c(0xD8A888), 'c' => c(0x3A3450), _ => return None,
+        'u' => tint, 'U' => scale(tint, 0.75), 'k' => c(0x1A1A2A), 'h' => c(0xD8A888), 'j' => c(0x4A2E28), 'c' => c(0x4A4468), _ => return None,
     }));
-    let foot = y + 15 * size;
-    let (a, b) = if step == 0 { (2, 5) } else { (3, 4) };
-    for dx in [a, b] { cv.rect(x + dx * size, foot, size, size, c(0x1A1826)); cv.rect(x + dx * size, foot + size, 2 * size, size, c(0x0E0C18)); }
 }
 
 /// Small enough to sit under a shop window; the walker is about twice its height.
