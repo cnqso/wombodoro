@@ -97,7 +97,7 @@ pub(super) fn fill_rain(buf: &mut PixBuf, pw: usize, ph: usize, cue: &Cue) {
         if (d / 2.5).fract() < 0.30 || u < 0.10 { cv.blend(px, py, c(0x10132A), 0.34); }
     } }
     walker(&mut cv, w, street, k, size, t, wet);
-    if cue.resting && clear > 0.5 { cat(&mut cv, w, street, size, t); }
+    if cue.resting && clear > 0.5 { cat(&mut cv, lamps.get(lamps.len() / 2).map_or(w * 0.5, |l| l + 5.0 * k), street, size, t); }
 
     if wet > 0.0 {
         for i in 0..(w * 0.14 / k * wet) as i64 {
@@ -266,11 +266,14 @@ fn walker(cv: &mut Canvas, w: f32, street: f32, k: f32, size: i32, t: f32, wet: 
     for dx in [a, b] { cv.rect(x + dx * size, foot, size, size, c(0x1A1826)); cv.rect(x + dx * size, foot + size, 2 * size, size, c(0x0E0C18)); }
 }
 
-fn cat(cv: &mut Canvas, w: f32, street: f32, size: i32, t: f32) {
-    let (x, y) = ((w * 0.47) as i32, street as i32 - 10 * size);
+/// Small enough to sit under a shop window; the walker is about twice its height.
+fn cat(cv: &mut Canvas, x: f32, street: f32, size: i32, t: f32) {
+    const SITTING: [&str; 5] = ["....r.r", "....fef", "...rfnn", "..rffn.", "..ffff."];
+    let (x, y) = (x as i32, street as i32 - 3 * size);
     let blink = wander(t * 0.8, 61) > 0.85;
-    cv.sprite(x, y, size, false, &CAT, |ch| Some(match ch { 'e' if !blink => c(0xF2E04A), 'f' | 'e' => c(0x15131F), 'n' => c(0xF0F0F0), _ => return None }));
-    let lift = (2.0 * (t * 0.9).sin()).round() as i32;
-    for (dx, dy) in [(2, 11), (1, 10), (0, 9), (0, 8 + lift.min(0)), (lift.max(0) - 1, 7)] { cv.rect(x + dx * size, y + dy * size, size, size, c(0x15131F)); }
-    cv.rect(x + 9 * size, y + 8 * size, size, 2 * size, c(0xE8E4F0));
+    let coat = c(0xC8763A);
+    cv.sprite(x, y, size, false, &SITTING, |ch| Some(match ch { 'e' if !blink => c(0x7E4420), 'f' | 'e' => coat, 'r' => c(0xF0A860), 'n' => c(0xF4E4CC), _ => return None }));
+    // Tail: lies along the ground and curls up now and then
+    let up = (t * 0.9).sin() > 0.3;
+    for (dx, dy) in [(1, 4), (0, if up { 3 } else { 4 }), (if up { 0 } else { -1 }, if up { 2 } else { 4 })] { cv.rect(x + dx * size, y + dy * size, size, size, coat); }
 }

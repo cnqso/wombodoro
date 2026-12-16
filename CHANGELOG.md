@@ -10,6 +10,7 @@
 
 ### Fixed
 - Chimney, train and teacup smoke starts at its source instead of swaying away from it
+- The cat in the rain scene is smaller than the people
 - The cabin chimney is easier to see, and the town's chimneys smoke
 
 ---
