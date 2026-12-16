@@ -219,7 +219,7 @@ fn still_life(cv: &mut Canvas, w: f32, floor: f32, k: f32, size: i32, t: f32, cu
     let warm = if cue.resting { 1.0 } else { 0.25 };
     for i in 0..9 {
         let u = (i as f32 / 9.0 + t * 0.10).fract();
-        let sx = tx as f32 + 15.0 * k + 1.8 * k * (u * 7.0 + t * 0.6).sin() * (0.4 + u);
+        let sx = tx as f32 + 15.0 * k + 1.8 * k * (u * 7.0 + t * 0.6).sin() * 1.3 * u;
         for q in 0..size * size { cv.blend(sx as i32 + q % size, y - ((4.0 + u * 13.0) * k) as i32 + q / size, c(0xFFFFFF), 0.62 * (1.0 - u) * warm); }
     }
     if dark > 0.3 {

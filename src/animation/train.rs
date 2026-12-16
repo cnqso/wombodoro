@@ -173,8 +173,8 @@ fn train(cv: &mut Canvas, w: f32, rail: f32, k: f32, size: i32, t: f32, cue: &Cu
         let age = i as f32 + (t * 5.0).fract();
         let id = i as i64 - (t * 5.0) as i64;
         let u = age / 34.0;
-        let x = funnel + away * (age * 4.1 * k + 4.0 * k * rnd(id, 71));
-        let y = top as f32 - k * (1.0 + 15.0 * u.sqrt() + 3.0 * rnd(id, 72));
+        let x = funnel + away * (age * 4.1 * k + 4.0 * k * rnd(id, 71) * (age / 4.0).min(1.0));
+        let y = top as f32 - k * (1.0 + 15.0 * u.sqrt() + 3.0 * rnd(id, 72) * (age / 4.0).min(1.0));
         let r = k * (1.6 + 5.0 * u.sqrt()) * lerp(0.8, 1.2, rnd(id, 73));
         let col = mix(mix(c(0xE9E4F4), c(0x8A88B8), u), c(0xFFD9C0), dawn * 0.5);
         for yy in (y - r) as i32..=(y + r) as i32 { for xx in (x - r) as i32..=(x + r) as i32 {

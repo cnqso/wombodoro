@@ -167,12 +167,18 @@ fn house(cv: &mut Canvas, i: i64, x: i32, wide: i32, street: i32, size: i32, t: 
         let cx = wide * 3 / 4 - 2;
         part(cv, cx, -rise + 1, 4, 7, c(0x8A5A50));
         part(cv, cx - 1, -rise, 6, 1, c(0xA87868));
-        for n in 0..9 {
-            let u = (n as f32 + (t * 1.1).fract()) / 9.0;
-            let sx = x + cx * size + ((2.0 + u * 9.0 + 1.5 * (u * 6.0 + t * 0.4).sin()) * size as f32) as i32;
-            let sy = top - (rise as f32 + 2.0 + u * 15.0) as i32 * size;
-            let r = 1 + (u * 2.5) as i32;
-            for dy in 0..r { for dx in 0..r { if rnd(n as i64 * 9 + (dx + dy * 3) as i64, 27) > u * 0.6 { for q in 0..size * size { cv.blend(sx + dx * size + q % size, sy + dy * size + q / size, c(0x9A9CC0), 0.40 * (1.0 - u)); } } } }
+        // Smoke: puffs that leave the pot together, then spread and lean with the wind
+        let (px, py) = (x + (cx + 2) * size, top - (rise + 1) * size);
+        for n in 0..22 {
+            let age = n as f32 + (t * 1.5).fract();
+            let id = n as i64 - (t * 1.5) as i64;
+            let u = age / 22.0;
+            let k = size as f32;
+            let (sx, sy) = (px as f32 + (u * u * 15.0 + 2.5 * u * (u * 7.0 - t * 0.4 + i as f32).sin()) * k, py as f32 - u * 20.0 * k);
+            let r = k * (0.9 + 2.2 * u);
+            for yy in (sy - r) as i32..=(sy + r) as i32 { for xx in (sx - r) as i32..=(sx + r) as i32 {
+                if (xx as f32 - sx).powi(2) + (yy as f32 - sy).powi(2) < r * r && rnd((xx / size + yy / size * 211) as i64 + id * 5, 27) > u * 0.8 { cv.blend(xx, yy, c(0xA4A6CC), 0.38 * (1.0 - u)); }
+            } }
         }
     }
     // Windows: each has its own moment to light up

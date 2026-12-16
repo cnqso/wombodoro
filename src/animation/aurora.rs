@@ -4,7 +4,7 @@
 use super::{Cue, PixBuf, kit::*};
 
 const CABIN: [&str; 17] = [
-    ".................cc.......",
+    "................CCCC......",
     ".................cc.......",
     "...........ss....cc.......",
     ".........ssssss..cc.......",
@@ -145,7 +145,7 @@ fn cabin(cv: &mut Canvas, w: f32, bank: &impl Fn(f32) -> f32, k: f32, size: i32,
     for i in 0..26 {
         let u = (i as f32 + (t * 1.6).fract()) / 26.0;
         let id = i as i64 - (t * 1.6) as i64;
-        let (sx, sy) = (x + 18.0 * k + (u * u * 22.0 + 2.0 * (u * 8.0 - t * 0.4).sin()) * k, top as f32 - u * 30.0 * k);
+        let (sx, sy) = (x + 18.0 * k + (u * u * 22.0 + 3.0 * u.sqrt() * u * (u * 8.0 - t * 0.4).sin()) * k, top as f32 - u * 30.0 * k);
         let r = k * (0.9 + 3.0 * u);
         for py in (sy - r) as i32..=(sy + r) as i32 { for px in (sx - r) as i32..=(sx + r) as i32 {
             if (px as f32 - sx).powi(2) + (py as f32 - sy).powi(2) < r * r && rnd((px / size + py / size * 211) as i64 + id * 5, 60) > u * 0.8 { cv.blend(px, py, c(0x9AACD0), 0.42 * (1.0 - u)); }
@@ -154,7 +154,7 @@ fn cabin(cv: &mut Canvas, w: f32, bank: &impl Fn(f32) -> f32, k: f32, size: i32,
     let flick = 0.93 + 0.10 * wander(t * 2.0, 61);
     let open = cue.resting;
     cv.sprite(left, top, size, false, &CABIN, |ch| Some(match ch {
-        's' => scale(wash, 1.02), 'r' => c(0x3A2430), 'b' => c(0x7A4A34), 'B' => c(0x623826), 'c' => c(0x5C5468),
+        's' => scale(wash, 1.02), 'r' => c(0x3A2430), 'b' => c(0x7A4A34), 'B' => c(0x623826), 'c' => c(0x9A8488), 'C' => c(0xD2C2C0),
         'y' => scale(c(0xFFC04A), flick), 'd' | 'g' if open => scale(c(0xFFD070), flick), 'd' => c(0x8A3A30), 'g' => c(0xE8C060), _ => return None,
     }));
     for (dx, wide) in [(4, 4), (17, 4)] { cv.rect(left + dx * size + wide * size / 2, top + 11 * size, 1.max(size / 2), 4 * size, c(0x623826)); }
