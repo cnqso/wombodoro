@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.9.0-cnqso.1] - 2026-12-16
+### Added
+- Four scenes that follow the session, each with its own synthesised ambience (`tools/ambience`):
+  - **burrow** — a wombat digs towards a golden tomato during focus and naps beside it on breaks
+  - **train** — a night train crosses a viaduct while the moon crosses the sky; on breaks it runs back towards dawn
+  - **deep** — a submarine sinks from the shallows to the sea floor, and comes back up on breaks
+  - **lanterns** — a harbour town fills the sky with lanterns; its clock tower tells the real time
+- Scenes now receive the phase, its progress and the local time, not just a tick
+
+### Fixed
+- Scrolling in Ghostty and other terminals no longer cycles the render mode (scroll-to-arrow-key translation is off while running)
+- The empty part of the progress bar no longer looks full on light terminal themes
+- Fireplace and sunset scenes no longer crash in very small windows
+
+---
+
 ## [0.8.0-cnqso.1] - 2026-12-16
 First release of the cnqso fork, renamed from tomodoro to **wombodoro**. Command, config (`~/.config/wombodoro`) and data (`~/.local/share/wombodoro`) all use the new name.
 ### Added

@@ -1,9 +1,8 @@
-### New
-- Lanternfall chimes replace bell
-- Menu sounds on every key
-- Countdown climbs a klezmer scale
-- `M` mutes sound effects
-### Changed
-- `m` mutes ambience, not chimes
-- Ambience dips under chimes
-- `sfx_volume`, `menu_sounds` config options
+### New scenes that follow your session
+- Burrow: a wombat digs, then naps
+- Train: the moon crosses the sky
+- Deep: a submarine sinks and returns
+- Lanterns: the sky slowly fills
+### Fixed
+- Scrolling no longer changes render mode
+- Progress bar readable on light themes

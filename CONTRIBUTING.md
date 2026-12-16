@@ -42,12 +42,20 @@ sudo apt install libasound2-dev
 | `src/animation/aurora.rs` | Aurora borealis scene |
 | `src/animation/blossom.rs` | Cherry blossom scene |
 | `src/animation/sunset.rs` | Sunset scene |
+| `src/animation/kit.rs` | Canvas, sprites and light for the session-aware scenes below |
+| `src/animation/burrow.rs` | Wombat burrow scene |
+| `src/animation/train.rs` | Night train scene |
+| `src/animation/deep.rs` | Deep sea scene |
+| `src/animation/lanterns.rs` | Lantern festival scene |
+| `tools/ambience/` | Synthesises the ambience for those four scenes |
 
 ### Adding a new animation theme
 
-1. Create `src/animation/<name>.rs` with a `pub(super) fn fill_<name>(buf: &mut PixBuf, pw: usize, ph: usize, tick: u64)` function
+1. Create `src/animation/<name>.rs` with a `pub(super) fn fill_<name>(buf: &mut PixBuf, pw: usize, ph: usize, cue: &Cue)` function; `cue` has the tick, phase progress and time of day
 2. Declare it in `src/animation/mod.rs` with `mod <name>;`
 3. Add an entry to the `THEMES` array in `mod.rs`: `Theme { fill: <name>::fill_<name>, color: Color::Rgb(...) }`
+4. Add a looping track to `TRACKS` in `src/audio.rs` (it won't compile without one)
+5. Preview it: `SCENES=<index> AT=0.1,0.9 OUT=/tmp cargo test dump -- --ignored` writes PPM images
 
 ## Checklist before submitting a PR
 

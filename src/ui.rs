@@ -189,7 +189,7 @@ fn draw_header(f: &mut Frame, timer: &Timer, area: Rect, volume: f32, sfx_muted:
 }
 
 fn draw_animation(f: &mut Frame, timer: &Timer, anim: &Animation, area: Rect) {
-    let lines = anim.render_lines(&timer.phase, area.width as usize, area.height as usize);
+    let lines = anim.render_lines(timer, area.width as usize, area.height as usize);
     f.render_widget(Paragraph::new(lines).alignment(Alignment::Center), area);
 }
 
@@ -211,7 +211,7 @@ fn draw_progress(f: &mut Frame, timer: &Timer, anim: &Animation, bar_mode: Rende
     let width = area.width as usize;
     let progress = timer.progress();
     let filled_color = anim.theme_color(&timer.phase);
-    let empty_color = Color::Rgb(35, 35, 35);
+    let empty_color = Color::DarkGray; // from the terminal's palette, so it recedes on light themes too
 
     let line = if bar_mode == RenderMode::Braille {
         // Braille bar: 2 pixels per char, dots on the top row (bits 0x01 left, 0x08 right)

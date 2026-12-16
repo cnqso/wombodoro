@@ -1,6 +1,7 @@
 use super::*;
 
 pub(super) fn fill_sunset(buf: &mut PixBuf, pw: usize, ph: usize, tick: u64) {
+    if pw < 10 || ph < 10 { return; } // no room for a lake
     let t   = tick as f64 * 0.07;
     let hor = ph * 46 / 100;
 

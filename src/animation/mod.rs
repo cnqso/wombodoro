@@ -11,6 +11,11 @@ mod fire;
 mod aurora;
 mod blossom;
 mod sunset;
+mod kit;
+mod burrow;
+mod train;
+mod deep;
+mod lanterns;
 
 // ── Pixel buffer ──────────────────────────────────────────────────────────────
 
@@ -260,23 +265,50 @@ fn dispatch(mode: RenderMode, buf: &PixBuf, char_w: usize, char_h: usize) -> Vec
 
 // ── Theme list ────────────────────────────────────────────────────────────────
 
-type FillFn = fn(&mut PixBuf, usize, usize, u64);
+/// What a scene can react to.
+pub(crate) struct Cue {
+    pub tick: u64,
+    /// How far the current phase has run, 0..1.
+    pub progress: f32,
+    /// True on breaks.
+    pub resting: bool,
+    /// Local time of day, 0..24.
+    pub hour: f32,
+}
+
+type FillFn = fn(&mut PixBuf, usize, usize, &Cue);
 
 struct Theme { fill: FillFn, color: Color }
 
 pub const THEME_COUNT: usize = THEMES.len();
 
 const THEMES: &[Theme] = &[
-    Theme { fill: waves::fill_waves,   color: Color::Rgb(0,   120, 210) },
-    Theme { fill: rain::fill_rain,     color: Color::Rgb(80,  130, 210) },
-    Theme { fill: leaves::fill_leaves, color: Color::Rgb(210, 95,  15)  },
-    Theme { fill: stars::fill_stars,   color: Color::Rgb(140, 140, 255) },
-    Theme { fill: fire::fill_fire,     color: Color::Rgb(255, 90,  0)   },
-    Theme { fill: aurora::fill_aurora, color: Color::Rgb(20,  210, 150) },
-    Theme { fill: blossom::fill_blossom, color: Color::Rgb(245, 170, 195) },
-    Theme { fill: sunset::fill_sunset, color: Color::Rgb(220, 90,  20)  },
-
+    Theme { fill: |b, w, h, cue| waves::fill_waves(b, w, h, cue.tick), color: Color::Rgb(0,   120, 210) },
+    Theme { fill: |b, w, h, cue| rain::fill_rain(b, w, h, cue.tick), color: Color::Rgb(80,  130, 210) },
+    Theme { fill: |b, w, h, cue| leaves::fill_leaves(b, w, h, cue.tick), color: Color::Rgb(210, 95,  15)  },
+    Theme { fill: |b, w, h, cue| stars::fill_stars(b, w, h, cue.tick), color: Color::Rgb(140, 140, 255) },
+    Theme { fill: |b, w, h, cue| fire::fill_fire(b, w, h, cue.tick), color: Color::Rgb(255, 90,  0)   },
+    Theme { fill: |b, w, h, cue| aurora::fill_aurora(b, w, h, cue.tick), color: Color::Rgb(20,  210, 150) },
+    Theme { fill: |b, w, h, cue| blossom::fill_blossom(b, w, h, cue.tick), color: Color::Rgb(245, 170, 195) },
+    Theme { fill: |b, w, h, cue| sunset::fill_sunset(b, w, h, cue.tick), color: Color::Rgb(220, 90,  20)  },
+    // These four follow the session
+    Theme { fill: burrow::fill_burrow,     color: Color::Rgb(242, 170, 50)  },
+    Theme { fill: train::fill_train,       color: Color::Rgb(110, 125, 215) },
+    Theme { fill: deep::fill_deep,         color: Color::Rgb(40,  160, 200) },
+    Theme { fill: lanterns::fill_lanterns, color: Color::Rgb(255, 140, 60)  },
 ];
+
+/// Time of day, from the clock plus the zone offset read once at start-up.
+fn local_hour() -> f32 {
+    static OFFSET: std::sync::OnceLock<i64> = std::sync::OnceLock::new();
+    let offset = *OFFSET.get_or_init(|| {
+        let out = std::process::Command::new("date").arg("+%z").output().ok();
+        let zone: i64 = out.and_then(|o| String::from_utf8(o.stdout).ok()?.trim().parse().ok()).unwrap_or(0);
+        (zone / 100 * 60 + zone % 100) * 60
+    });
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
+    (now + offset).rem_euclid(86_400) as f32 / 3600.0
+}
 
 // ── Public Animation struct ───────────────────────────────────────────────────
 
@@ -331,13 +363,67 @@ impl Animation {
         THEMES[self.active_theme(phase)].color
     }
 
-    pub fn render_lines(&self, phase: &crate::timer::Phase, char_w: usize, char_h: usize) -> Vec<Line<'static>> {
+    pub fn render_lines(&self, timer: &crate::timer::Timer, char_w: usize, char_h: usize) -> Vec<Line<'static>> {
         if char_w == 0 || char_h == 0 { return vec![]; }
         let mode = self.render_mode;
-        let theme = &THEMES[self.active_theme(phase)];
+        let theme = &THEMES[self.active_theme(&timer.phase)];
+        // Endless mode runs past the end of the phase: set off again instead of stopping there
+        let journey = timer.elapsed().as_secs_f32() / timer.phase.duration_secs(&timer.config) as f32;
+        let cue = Cue {
+            tick: self.tick_count,
+            progress: if journey > 1.0 { journey.fract() } else { journey },
+            resting: timer.phase != crate::timer::Phase::Work,
+            hour: local_hour(),
+        };
         let (pw, ph) = (mode.pw(char_w), mode.ph(char_h));
         let mut buf = new_buf(pw, ph);
-        (theme.fill)(&mut buf, pw, ph, self.tick_count);
+        (theme.fill)(&mut buf, pw, ph, &cue);
         dispatch(mode, &buf, char_w, char_h)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn paint(theme: usize, w: usize, h: usize, cue: &Cue) -> PixBuf {
+        let mut buf = new_buf(w, h);
+        (THEMES[theme].fill)(&mut buf, w, h, cue);
+        buf
+    }
+
+    #[test]
+    fn scenes_survive_any_window_size() {
+        let mut failed = Vec::new();
+        for theme in 0..THEMES.len() {
+            for (w, h) in [(1, 2), (3, 2), (9, 4), (20, 6), (60, 20), (300, 30), (40, 200)] {
+                for (progress, resting) in [(0.0, false), (0.5, false), (1.0, false), (0.5, true)] {
+                    for tick in [0, 7, 650, 12_345] {
+                        let cue = Cue { tick, progress, resting, hour: 13.5 };
+                        if std::panic::catch_unwind(|| paint(theme, w, h, &cue)).is_err() { failed.push((theme, w, h, tick)); }
+                    }
+                }
+            }
+        }
+        failed.dedup();
+        assert!(failed.is_empty(), "(theme, width, height, tick): {failed:?}");
+    }
+
+    /// Paint scenes to PPM files: SCENES=8,9 AT=0.1,0.9 REST=0.5 TICKS=40 SIZE=170,92 OUT=dir cargo test dump -- --ignored
+    #[test]
+    #[ignore]
+    fn dump() {
+        let list = |k: &str, d: &str| std::env::var(k).unwrap_or_else(|_| d.into()).split(',').filter_map(|v| v.parse::<f32>().ok()).collect::<Vec<_>>();
+        let size = list("SIZE", "170,92");
+        let (w, h) = (size[0] as usize, size[1] as usize);
+        let out = std::env::var("OUT").unwrap_or_else(|_| ".".into());
+        for theme in list("SCENES", "8") { for tick in list("TICKS", "40") {
+            for (resting, at) in [(false, list("AT", "0.5")), (true, list("REST", ""))] { for progress in at {
+                let buf = paint(theme as usize, w, h, &Cue { tick: tick as u64, progress, resting, hour: 10.2 });
+                let mut file = format!("P6\n{w} {h}\n255\n").into_bytes();
+                for c in buf.iter().flatten() { if let Some(Color::Rgb(r, g, b)) = c { file.extend([r, g, b]); } else { file.extend([0, 0, 0]); } }
+                std::fs::write(format!("{out}/s{theme:02}_{}{progress:.2}_t{tick:05}.ppm", if resting { "rest" } else { "at" }), file).unwrap();
+            } }
+        } }
     }
 }

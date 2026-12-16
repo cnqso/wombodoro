@@ -26,6 +26,11 @@ use ui::{EditState, LabelState, PhaseColors, ProfilePickerState};
 
 const TICK_MS: u64 = 100;
 
+/// Terminals turn scrolling into arrow keys in full-screen apps, and here those change the
+/// render mode: one flick of a trackpad would cycle through all of them.
+const SCROLL_KEYS_OFF: &str = "\x1b[?1007l";
+const SCROLL_KEYS_ON: &str = "\x1b[?1007h";
+
 const COMPLETION_BASH: &str = r#"_wombodoro_completions() {
     local cur prev words cword
     _init_completion || return
@@ -394,6 +399,7 @@ fn main() -> io::Result<()> {
         let _ = crossterm::terminal::disable_raw_mode();
         let _ = crossterm::execute!(
             std::io::stderr(),
+            crossterm::style::Print(SCROLL_KEYS_ON),
             crossterm::terminal::LeaveAlternateScreen,
             crossterm::event::DisableFocusChange,
         );
@@ -411,14 +417,14 @@ fn main() -> io::Result<()> {
 
     let mut stdout = io::stdout();
     enable_raw_mode()?;
-    execute!(stdout, EnterAlternateScreen, EnableFocusChange)?;
+    execute!(stdout, EnterAlternateScreen, EnableFocusChange, crossterm::style::Print(SCROLL_KEYS_OFF))?;
 
     let backend = CrosstermBackend::new(stdout);
     let mut terminal = Terminal::new(backend)?;
     let result = run(&mut terminal, endless, cfg, config_warnings);
 
     disable_raw_mode()?;
-    execute!(terminal.backend_mut(), DisableFocusChange, LeaveAlternateScreen)?;
+    execute!(terminal.backend_mut(), crossterm::style::Print(SCROLL_KEYS_ON), DisableFocusChange, LeaveAlternateScreen)?;
     terminal.show_cursor()?;
 
     if let Some(ref path) = bar_cleanup {

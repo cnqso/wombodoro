@@ -33,6 +33,7 @@ const TICKS: [&[u8]; 11] = [
 const TRACKS: [&[u8]; THEME_COUNT] = [
     track!("waves"), track!("rain"), track!("leaves"), track!("stars"),
     track!("fire"), track!("aurora"), track!("blossom"), track!("sunset"),
+    track!("burrow"), track!("train"), track!("deep"), track!("lanterns"),
 ];
 
 const DUCK_LEVEL: f32 = 0.3;
@@ -260,6 +261,15 @@ mod tests {
         }
         for step in 0..11 { assert!(seconds(Tick(step).bytes()) < 0.5); }
         for take in HEAL { assert!((1.5..3.0).contains(&seconds(take))); }
+    }
+
+    #[test]
+    fn every_track_decodes_and_is_audible() {
+        for (i, track) in TRACKS.iter().enumerate() {
+            let d = Decoder::new(Cursor::new(*track)).expect("decodes");
+            let ten_seconds = d.sample_rate() as usize * d.channels() as usize * 10;
+            assert!(d.take(ten_seconds).any(|s| s.unsigned_abs() > 300), "track {i} is silent");
+        }
     }
 
     #[test]

@@ -1,5 +1,7 @@
 use serde::Deserialize;
 
+use crate::animation::THEME_COUNT;
+
 #[derive(Deserialize, Default)]
 pub struct ProfileConfig {
     pub focus: Option<u64>,
@@ -136,7 +138,8 @@ const DEFAULT_CONFIG: &str = r##"# wombodoro configuration
 
 # ── Display ──────────────────────────────────────────────────────────────────
 
-# Animation theme (0–7): waves, rain, leaves, stars, fire, aurora, blossom, sunset
+# Animation theme (0–11): waves, rain, leaves, stars, fire, aurora, blossom, sunset, burrow, train, deep, lanterns
+# The last four follow your session: they change as focus goes on, and again on breaks
 # theme = 0
 
 # Per-phase themes — overrides `theme` for each phase independently
@@ -357,24 +360,24 @@ impl AppConfig {
             )));
             self.sfx_volume = 1.0;
         }
-        if self.theme > 7 {
+        if self.theme >= THEME_COUNT {
             fixed.push(("theme".into(), format!(
-                "theme = {} is out of range (0–7)", self.theme
+                "theme = {} is out of range (0–{})", self.theme, THEME_COUNT - 1
             )));
             self.theme = 0;
         }
         if let Some(t) = self.focus_theme {
-            if t > 7 {
+            if t >= THEME_COUNT {
                 fixed.push(("focus_theme".into(), format!(
-                    "focus_theme = {} is out of range (0–7)", t
+                    "focus_theme = {} is out of range (0–{})", t, THEME_COUNT - 1
                 )));
                 self.focus_theme = None;
             }
         }
         if let Some(t) = self.break_theme {
-            if t > 7 {
+            if t >= THEME_COUNT {
                 fixed.push(("break_theme".into(), format!(
-                    "break_theme = {} is out of range (0–7)", t
+                    "break_theme = {} is out of range (0–{})", t, THEME_COUNT - 1
                 )));
                 self.break_theme = None;
             }

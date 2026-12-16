@@ -152,6 +152,7 @@ fn draw_fireplace(buf: &mut PixBuf, pw: usize, ph: usize) {
 }
 
 pub(super) fn fill_fire(buf: &mut PixBuf, pw: usize, ph: usize, tick: u64) {
+    if pw < 10 || ph < 10 { return; } // no room for a hearth
     let side_w   = (pw * 19 / 100).max(4);
     let mantel_h = (ph * 11 / 100).max(2);
     let hearth_y = ph.saturating_sub((ph * 9 / 100).max(2));
@@ -211,8 +212,8 @@ pub(super) fn fill_fire(buf: &mut PixBuf, pw: usize, ph: usize, tick: u64) {
     for i in 0..n_sparks {
         let hs = hash(i as u64 * 17 + tick / 5 * 31 + 555);
         if hs % 4 != 0 { continue; }
-        let sx = fire_x0 + (hs >> 10) as usize % fire_pw;
-        let sy = mantel_h + (hs >> 20) as usize % (fire_ph * 2 / 5);
+        let sx = fire_x0 + (hs >> 10) as usize % fire_pw.max(1);
+        let sy = mantel_h + (hs >> 20) as usize % (fire_ph * 2 / 5).max(1);
         set_px(buf, sx as isize, sy as isize, match (hs >> 5) % 3 {
             0 => Color::Rgb(255, 210, 60),
             1 => Color::Rgb(255, 150, 25),
