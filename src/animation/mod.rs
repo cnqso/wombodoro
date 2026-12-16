@@ -225,26 +225,6 @@ fn to_lines(
     }).collect()
 }
 
-// ── Drawing helpers ───────────────────────────────────────────────────────────
-
-fn set_px(buf: &mut PixBuf, x: isize, y: isize, c: Color) {
-    if y >= 0 && x >= 0 {
-        if let Some(row) = buf.get_mut(y as usize) {
-            if let Some(cell) = row.get_mut(x as usize) {
-                *cell = Some(c);
-            }
-        }
-    }
-}
-
-fn fill_r(buf: &mut PixBuf, x: isize, y: isize, w: usize, h: usize, c: Color) {
-    for dy in 0..h as isize {
-        for dx in 0..w as isize {
-            set_px(buf, x + dx, y + dy, c);
-        }
-    }
-}
-
 // ── Hash helper ───────────────────────────────────────────────────────────────
 
 fn hash(mut x: u64) -> u64 {
@@ -283,15 +263,14 @@ struct Theme { fill: FillFn, color: Color }
 pub const THEME_COUNT: usize = THEMES.len();
 
 const THEMES: &[Theme] = &[
-    Theme { fill: |b, w, h, cue| waves::fill_waves(b, w, h, cue.tick), color: Color::Rgb(0,   120, 210) },
-    Theme { fill: |b, w, h, cue| rain::fill_rain(b, w, h, cue.tick), color: Color::Rgb(80,  130, 210) },
-    Theme { fill: |b, w, h, cue| leaves::fill_leaves(b, w, h, cue.tick), color: Color::Rgb(210, 95,  15)  },
-    Theme { fill: |b, w, h, cue| stars::fill_stars(b, w, h, cue.tick), color: Color::Rgb(140, 140, 255) },
-    Theme { fill: |b, w, h, cue| fire::fill_fire(b, w, h, cue.tick), color: Color::Rgb(255, 90,  0)   },
-    Theme { fill: |b, w, h, cue| aurora::fill_aurora(b, w, h, cue.tick), color: Color::Rgb(20,  210, 150) },
-    Theme { fill: |b, w, h, cue| blossom::fill_blossom(b, w, h, cue.tick), color: Color::Rgb(245, 170, 195) },
-    Theme { fill: |b, w, h, cue| sunset::fill_sunset(b, w, h, cue.tick), color: Color::Rgb(220, 90,  20)  },
-    // These four follow the session
+    Theme { fill: waves::fill_waves, color: Color::Rgb(0,   120, 210) },
+    Theme { fill: rain::fill_rain, color: Color::Rgb(80,  130, 210) },
+    Theme { fill: leaves::fill_leaves, color: Color::Rgb(210, 95,  15)  },
+    Theme { fill: stars::fill_stars, color: Color::Rgb(140, 140, 255) },
+    Theme { fill: fire::fill_fire, color: Color::Rgb(255, 90,  0)   },
+    Theme { fill: aurora::fill_aurora, color: Color::Rgb(20,  210, 150) },
+    Theme { fill: blossom::fill_blossom, color: Color::Rgb(245, 170, 195) },
+    Theme { fill: sunset::fill_sunset, color: Color::Rgb(220, 90,  20)  },
     Theme { fill: burrow::fill_burrow,     color: Color::Rgb(242, 170, 50)  },
     Theme { fill: train::fill_train,       color: Color::Rgb(110, 125, 215) },
     Theme { fill: deep::fill_deep,         color: Color::Rgb(40,  160, 200) },
@@ -419,7 +398,7 @@ mod tests {
         let out = std::env::var("OUT").unwrap_or_else(|_| ".".into());
         for theme in list("SCENES", "8") { for tick in list("TICKS", "40") {
             for (resting, at) in [(false, list("AT", "0.5")), (true, list("REST", ""))] { for progress in at {
-                let buf = paint(theme as usize, w, h, &Cue { tick: tick as u64, progress, resting, hour: 10.2 });
+                let buf = paint(theme as usize, w, h, &Cue { tick: tick as u64, progress, resting, hour: list("HOUR", "10.2")[0] });
                 let mut file = format!("P6\n{w} {h}\n255\n").into_bytes();
                 for c in buf.iter().flatten() { if let Some(Color::Rgb(r, g, b)) = c { file.extend([r, g, b]); } else { file.extend([0, 0, 0]); } }
                 std::fs::write(format!("{out}/s{theme:02}_{}{progress:.2}_t{tick:05}.ppm", if resting { "rest" } else { "at" }), file).unwrap();

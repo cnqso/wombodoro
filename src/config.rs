@@ -139,7 +139,7 @@ const DEFAULT_CONFIG: &str = r##"# wombodoro configuration
 # ── Display ──────────────────────────────────────────────────────────────────
 
 # Animation theme (0–11): waves, rain, leaves, stars, fire, aurora, blossom, sunset, burrow, train, deep, lanterns
-# The last four follow your session: they change as focus goes on, and again on breaks
+# Every scene follows your session: it changes as focus goes on, and again on breaks
 # theme = 0
 
 # Per-phase themes — overrides `theme` for each phase independently

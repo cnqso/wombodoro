@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.10.0-cnqso.1] - 2026-12-16
+### Changed
+- The eight original scenes are redrawn from scratch, and now follow the session like the newer four:
+  - **waves** — rolling swells; the boat sails from evening into night towards a lighthouse, and home again on breaks
+  - **rain** — a timbered street whose windows light up one by one; on breaks the rain stops and the moon comes out
+  - **leaves** — an old shrine tree sheds its leaves as you focus; on breaks they drift back up and a fox visits
+  - **stars** — a rocket closes in on a ringed planet; on breaks it has landed on the moon
+  - **fire** — real flames that burn down to embers and are rekindled on breaks; the mantel clock tells the real time
+  - **aurora** — curtains of light that build through the session, over a frozen lake
+  - **blossom** — a cherry tree comes into bloom before Mount Fuji; the sky matches the real time of day
+  - **sunset** — the sun sets with the session; breaks have a campfire, fireflies and a slow dawn
+
+---
+
 ## [0.9.0-cnqso.1] - 2026-12-16
 ### Added
 - Four scenes that follow the session, each with its own synthesised ambience (`tools/ambience`):

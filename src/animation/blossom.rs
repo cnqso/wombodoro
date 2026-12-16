@@ -1,335 +1,211 @@
-use super::*;
+//! A veranda facing Mount Fuji, under a cherry tree that comes into bloom as you focus. On
+//! breaks the petals let go, tea is poured, and the cat naps. The sky matches the real hour.
 
-fn draw_blossom_cluster(buf: &mut PixBuf, cx: isize, cy: isize, r: isize, seed: u64) {
-    if r <= 0 { return; }
-    let cols = [Color::Rgb(255,215,228), Color::Rgb(245,178,202), Color::Rgb(222,142,168)];
-    for dy in -r..=r {
-        for dx in -(r * 3/2)..=(r * 3/2) {
-            let ex = dx * 2 / 3;
-            if ex * ex + dy * dy <= r * r {
-                let v = hash(cx.unsigned_abs() as u64 * 7 + cy.unsigned_abs() as u64 * 13
-                          + dx.unsigned_abs() as u64 * 3 + dy.unsigned_abs() as u64 + seed);
-                if v % 5 > 0 { set_px(buf, cx + dx, cy + dy, cols[(v % 3) as usize]); }
-            }
-        }
-    }
-}
+use super::{Cue, PixBuf, kit::*};
 
-fn draw_cherry_tree_b(buf: &mut PixBuf, ph: usize, tx: isize, base_y: usize, scale: f64, seed: u64) {
-    let trk   = Color::Rgb(65, 38, 20);
-    let trk_d = Color::Rgb(44, 25, 10);
-    let th    = (scale * ph as f64 * 0.115).max(5.0) as isize;
-    let tw    = (scale * 1.5).max(1.0) as isize;
-    let bl    = (scale * ph as f64 * 0.09).max(4.0) as isize;
-    for dy in 0..th {
-        let jit = ((hash(seed + dy as u64 * 7) % 3) as isize - 1) / 2;
-        let w   = (tw as f64 * (1.0 - dy as f64 / th as f64 * 0.45)).max(1.0) as isize;
-        for dx in -w..=w {
-            set_px(buf, tx + dx + jit, base_y as isize - dy,
-                   if dx.abs() == w { trk_d } else { trk });
-        }
-    }
-    let f1 = base_y as isize - th * 62 / 100;
-    let f2 = base_y as isize - th;
-    let brs: &[(isize,isize,isize,isize,u64,bool)] = &[
-        (f1, -bl,        -(bl*6/10), bl,       100, true),
-        (f1,  bl*9/10,   -(bl*6/10), bl*9/10,  200, true),
-        (f2, -(bl*7/10), -bl,        bl*7/10,  300, false),
-        (f2,  bl*4/5,    -bl,        bl*4/5,   400, false),
-        (f2,  0,         -(bl/2),    bl/2,     500, false),
-    ];
-    for &(by, edx, edy, bln, so, has_sub) in brs {
-        if bln == 0 { continue; }
-        for i in 0..bln {
-            let px = tx + edx * i / bln;
-            let py = by + edy * i / bln;
-            let bw = if i < bln / 4 { 1isize } else { 0 };
-            for w in -bw..=bw {
-                set_px(buf, px + w, py, if bw > 0 && w.abs() == bw { trk_d } else { trk });
-            }
-        }
-        let cr = (bln * 7 / 20).max(2);
-        draw_blossom_cluster(buf, tx + edx, by + edy, cr, seed + so);
-        if !has_sub { continue; }
-        let mx = tx + edx / 2; let my = by + edy / 2; let sl = bln * 11 / 20;
-        if sl < 2 { continue; }
-        for &sd in &[-1isize, 1] {
-            for i in 0..sl {
-                set_px(buf, mx + sd * bl / 4 * i / sl, my - bl * 2 / 5 * i / sl, trk_d);
-            }
-            let scr = (sl * 1 / 4).max(1);
-            draw_blossom_cluster(buf, mx + sd * bl / 4, my - bl * 2 / 5, scr, seed + so + 600);
-        }
-    }
-}
+pub(super) fn fill_blossom(buf: &mut PixBuf, pw: usize, ph: usize, cue: &Cue) {
+    let mut cv = Canvas::new(pw, ph);
+    let (w, h) = (pw as f32, ph as f32);
+    let t = cue.tick as f32 * 0.1;
+    let size = unit(ph);
+    let k = size as f32;
+    let bloom = if cue.resting { 1.0 } else { lerp(0.10, 1.0, ease(0.0, 0.95, cue.progress)) };
+    let breeze = 0.5 + wander(t * 0.2, 1);
 
-fn draw_tea_setup(buf: &mut PixBuf, pw: usize, ph: usize) {
-    let cx    = (pw * 62 / 100) as isize;
-    let ty    = (ph * 91 / 100) as isize;
-    let tw    = (pw / 8).max(8) as isize;
-    let tleg  = (ph / 14).max(3) as isize;
-    let wood  = Color::Rgb(92, 58, 22);
-    let wood_d = Color::Rgb(62, 38, 12);
-    for dx in -tw..=tw {
-        set_px(buf, cx + dx, ty, wood);
-        set_px(buf, cx + dx, ty + 1, wood_d);
-    }
-    for &lx in &[cx - tw + tw/4, cx + tw - tw/4] {
-        for dy in 1..=tleg { set_px(buf, lx, ty + dy, wood_d); }
-    }
-    let pot_r = (pw as isize / 22).max(2);
-    let px = cx - tw / 4;
-    for dy in -pot_r..=pot_r {
-        let hw = (pot_r as f64 * (1.0 - (dy as f64 / (pot_r as f64 + 0.5)).powi(2)).sqrt()).max(0.0) as isize;
-        for dx in -hw..=hw {
-            set_px(buf, px + dx, ty - 1 + dy,
-                   if dy == -pot_r || dx.abs() == hw { Color::Rgb(42,42,42) } else { Color::Rgb(25,25,25) });
-        }
-    }
-    set_px(buf, px, ty - 1 - pot_r - 1, Color::Rgb(55,55,55));
-    for dx in -1isize..=1 { set_px(buf, px + dx, ty - 1 - pot_r, Color::Rgb(42,42,42)); }
-    set_px(buf, px + pot_r + 1, ty - 1 - pot_r/2, Color::Rgb(42,42,42));
-    set_px(buf, px + pot_r + 2, ty - 2 - pot_r/2, Color::Rgb(42,42,42));
-    set_px(buf, px - pot_r - 1, ty - 1 - pot_r/2, Color::Rgb(42,42,42));
-    set_px(buf, px - pot_r - 2, ty, Color::Rgb(42,42,42));
-    for &cpx in &[cx + tw/4 - 2, cx + tw/4 + 3] {
-        for dy in 0..2isize { for dx in 0..3isize {
-            set_px(buf, cpx + dx, ty - dy, Color::Rgb(30,30,30));
-        }}
-    }
-}
-
-fn draw_shoji_frame(buf: &mut PixBuf, pw: usize, ph: usize) {
-    let panel_w  = pw * 10 / 100;
-    let paper    = (238u8, 232u8, 210u8);
-    let paper_dk = Color::Rgb(210, 205, 185);
-    let beam     = Color::Rgb(38, 24, 10);
-    let beam_lt  = Color::Rgb(62, 40, 18);
-    let grid_w   = (panel_w / 4).max(2);
-    let grid_h   = (ph / 6).max(2);
-
-    for side in 0..2usize {
-        let x0 = if side == 0 { 0usize } else { pw.saturating_sub(panel_w) };
-        let x1 = (x0 + panel_w).min(pw);
-        for py in 0..ph {
-            for ppx in x0..x1 {
-                let gx = (ppx - x0) % grid_w == 0;
-                let gy = py % grid_h == 0;
-                let v  = hash(ppx as u64 * 3 + py as u64 * 7 + side as u64 * 999);
-                let n  = (v % 8) as u8;
-                buf[py][ppx] = Some(if gx || gy {
-                    paper_dk
-                } else {
-                    Color::Rgb(paper.0.saturating_add(n/2), paper.1.saturating_add(n/3), paper.2)
-                });
-            }
-        }
-        let pillar_x = if side == 0 { x1.saturating_sub(3) } else { x0 };
-        for py in 0..ph {
-            for dx in 0..3usize {
-                let ppx = pillar_x + dx;
-                if ppx < pw { buf[py][ppx] = Some(if dx == 1 { beam_lt } else { beam }); }
-            }
-        }
-    }
-    let lintel_h = (ph * 4 / 100).max(2);
-    for py in 0..lintel_h {
-        for ppx in 0..pw {
-            buf[py][ppx] = Some(if py == lintel_h - 1 { Color::Rgb(22,14,6) } else { beam });
-        }
-    }
-}
-
-pub(super) fn fill_blossom(buf: &mut PixBuf, pw: usize, ph: usize, tick: u64) {
-    let horizon_y = ph * 63 / 100;
-
-    // Sky: pale blue at top → warm peachy pink at horizon
-    for py in 0..horizon_y {
-        let f = py as f64 / horizon_y as f64;
-        for ppx in 0..pw {
-            buf[py][ppx] = Some(Color::Rgb(
-                (152.0 + f * 78.0) as u8,
-                (188.0 + f * 38.0) as u8,
-                (225.0 - f * 45.0) as u8,
-            ));
-        }
-    }
-
-    // Tree geometry defined early so mountain peak can sit 10px above tree line
-    let tree_base = ph * 76 / 100 + 2;
-    let trees: &[(f64, f64)] = &[
-        (0.08, 0.68), (0.20, 0.82), (0.35, 0.93), (0.51, 0.88),
-        (0.66, 0.84), (0.79, 0.76), (0.93, 0.64),
-    ];
-    let max_sf   = trees.iter().map(|&(_, sf)| sf).fold(0.0f64, f64::max);
-    let th_max   = (max_sf * ph as f64 * 0.115).max(5.0) as isize;
-    let bl_max   = (max_sf * ph as f64 * 0.09).max(4.0) as isize;
-    let tree_line = tree_base as isize - th_max - bl_max;
-
-    // Mount Fuji — stone body first, snow overlay second
-    let fcx   = pw as isize * 38 / 100;
-    let ftop  = (tree_line - 10).max(0) as usize;
-    let fbase = horizon_y;
-    let fh    = fbase.saturating_sub(ftop);
-
-    // t=0 at peak, t=1 at base. t^0.55: grows fast near 0 → blunt peak, not needle.
-    // Left base reaches x=0, right keeps same asymmetry ratio (0.28/0.19 ≈ 1.47).
-    let profile = |t: f64, spread: f64| -> isize {
-        (t.powf(0.55) * spread * pw as f64) as isize
+    // Sun height from the clock: 1 at noon, 0 at six, -1 at midnight
+    let sun = ((cue.hour - 6.0) / 12.0 * 3.14159).sin();
+    let (day, dark) = (ease(0.05, 0.42, sun), ease(0.02, -0.28, sun));
+    let sky = |v: f32| {
+        let low = ramp(&[c(0x4A5A9C), c(0xA878AC), c(0xF09C98), c(0xFFD6A4)], v);
+        let noon = ramp(&[c(0x4A94D8), c(0x7CBCEA), c(0xB4DEF2), c(0xF0F2E4)], v);
+        let late = ramp(&[c(0x0A1030), c(0x141E4C), c(0x26346C), c(0x46508A)], v);
+        mix(mix(low, noon, day), late, dark)
     };
-    // Smooth edge: only commit jitter when both neighbours agree → ±1 max
-    let edge_n = |seed: u64| -> isize {
-        let a = (hash(seed)     % 3) as isize - 1;
-        let b = (hash(seed + 1) % 3) as isize - 1;
-        if a == b { a } else { 0 }
-    };
+    let tint = |col: C| { let m = mix(col, [col[0] * 0.30, col[1] * 0.36, col[2] * 0.62], dark); mix(m, [m[0] * 1.06, m[1] * 0.86, m[2] * 0.86], (1.0 - day) * (1.0 - dark)) };
+    let floor = h * 0.80;
+    let land = h * 0.66;
 
-    // Pass 1 — full stone body
-    for py in ftop..fbase {
-        let t        = (py - ftop) as f64 / fh.max(1) as f64;
-        let left_hw  = profile(t, 0.28) + edge_n(py as u64 * 13 + 91);
-        let right_hw = profile(t, 0.19) + edge_n(py as u64 * 17 + 43);
-        for dx in -left_hw..=right_hw {
-            let ppxi = fcx + dx;
-            if ppxi < 0 || ppxi as usize >= pw { continue; }
-            let ppx = ppxi as usize;
-            let v   = hash(ppx as u64 * 3 + py as u64 * 7 + 222);
-            let n   = (v % 8) as f64;
-            let is_shadow = dx > right_hw / 2 && t > 0.15;
-            let sf  = if is_shadow { 0.74 } else { 1.0 };
-            buf[py][ppx] = Some(Color::Rgb(
-                ((58.0 + t * 20.0 + n) * sf).min(255.0) as u8,
-                ((68.0 + t * 22.0 + n) * sf).min(255.0) as u8,
-                ((92.0 + t * 28.0 + n) * sf).min(255.0) as u8,
-            ));
+    cv.fill(|px, py| {
+        let v = band(py as f32 / land, 11.0, px / size, py / size);
+        let mut col = sky(v);
+        let id = px as i64 + py as i64 * 4099;
+        if dark > 0.0 && rnd(id, 2) > 0.990 { col = mix(col, c(0xFFFFFF), dark * (0.3 + 0.6 * wander(t * 0.7, id as u64 % 77 + 300))); }
+        let x = px as f32 / k + t * 0.35;
+        let puff = rough(x / 27.0, py as f32 / k / 5.5, 4) - 0.28 * (py as f32 / land - 0.42).abs();
+        if puff > 0.56 { let top = rough(x / 27.0, (py as f32 / k - 1.6) / 5.5, 4) - 0.28 * (py as f32 / land - 0.42).abs() < 0.56; col = mix(col, tint(if top { c(0xFFFFFF) } else { c(0xDCD8EC) }), 0.78); }
+        col
+    });
+    // Sun or moon on its arc
+    let arc = if sun >= 0.0 { (cue.hour - 6.0) / 12.0 } else { ((cue.hour + 6.0) % 24.0) / 12.0 };
+    let (ox, oy) = (w * lerp(0.14, 0.66, arc), h * (0.48 - 0.36 * (arc * 3.14159).sin()));
+    cv.glow(ox, oy, 24.0 * k, if dark > 0.5 { c(0xAABCFF) } else { c(0xFFDC98) }, 0.34);
+    cv.disc(ox, oy, 5.5 * k, 5.5 * k, if dark > 0.5 { c(0xF4F2E0) } else { c(0xFFF6D0) });
+
+    // Fuji
+    let (fx, peak) = (w * 0.37, h * 0.25);
+    for px in 0..cv.w {
+        let d = (px as f32 - fx) / k;
+        let top = peak + k * (((d.abs() - 4.5).max(0.0) / 1.0).powf(0.90) * 0.92 + 0.8 * noise(d / 2.0, 0.0, 10));
+        for py in top as i32..land as i32 {
+            let down = (py as f32 - peak) / k;
+            let gully = noise(d / (1.5 + down * 0.07) + 40.0, down / 16.0, 11);
+            let snow = down < 11.0 + 13.0 * gully;
+            let lit = d < -1.0 + 5.0 * (gully - 0.5);
+            let col = if snow { if lit { c(0xFFFFFF) } else { c(0xC2CCE8) } } else if lit { c(0x7A86B4) } else { c(0x5C689C) };
+            cv.set(px, py, mix(tint(col), sky(0.95), ease(0.2, 1.0, (py as f32 - top) / (land - peak)) * 0.45));
         }
     }
-
-    // Pass 2 — snow: probabilistic over the stone pixel set, row-first.
-    // prob=1 near peak, quadratic falloff below threshold.
-    // ~1-in-7 columns are gullies: deeper threshold + wider fade → visible streaks.
-    for py in ftop..fbase {
-        let t        = (py - ftop) as f64 / fh.max(1) as f64;
-        if t > 0.56 { break; }
-        let left_hw  = profile(t, 0.28) + edge_n(py as u64 * 13 + 91);
-        let right_hw = profile(t, 0.19) + edge_n(py as u64 * 17 + 43);
-
-        for dx in -left_hw..=right_hw {
-            let ppxi = fcx + dx;
-            if ppxi < 0 || ppxi as usize >= pw { continue; }
-            let ppx = ppxi as usize;
-
-            let gully     = hash(ppx as u64 * 31 + 7777) % 7 == 0;
-            let threshold = if gully { 0.30 } else { 0.22 };
-            let fade_w    = if gully { 0.22 } else { 0.14 };
-
-            let prob = if t <= threshold {
-                1.0
-            } else if t <= threshold + fade_w {
-                let f = (t - threshold) / fade_w;
-                (1.0 - f).powi(2)
-            } else {
-                0.0
-            };
-            if prob <= 0.0 { continue; }
-
-            let v = hash(ppx as u64 * 17 + py as u64 * 23 + 555);
-            if prob < 1.0 && (v % 1000) as f64 >= prob * 1000.0 { continue; }
-
-            let n  = (hash(ppx as u64 * 5 + py as u64 * 11 + 333) % 6) as f64;
-            let is_shadow = dx > right_hw / 2;
-            let s  = if is_shadow { 14.0 } else { 0.0 };
-            buf[py][ppx] = Some(Color::Rgb(
-                ((237.0 + n * 0.5 - s).max(0.0).min(255.0)) as u8,
-                ((242.0 + n * 0.4 - s).max(0.0).min(255.0)) as u8,
-                ((252.0             - s).max(0.0).min(255.0)) as u8,
-            ));
+    // Low hills, then an orchard in matching bloom
+    for (n, (base, tall, hue)) in [(0.63, 8.0, 0x7C9AA0), (0.675, 6.0, 0x5E8A6C)].into_iter().enumerate() {
+        for px in 0..cv.w {
+            let top = h * base - tall * k * noise(px as f32 / k / 23.0, n as f32 * 5.0, 12);
+            for py in top as i32..floor as i32 + size { let d = (py as f32 - top) / k; cv.set(px, py, tint(scale(c(hue), if d < 1.0 { 1.16 } else { 1.0 - 0.012 * d }))); }
         }
     }
-
-    // Ground
-    for py in horizon_y..ph {
-        let depth = (py - horizon_y) as f64 / (ph - horizon_y).max(1) as f64;
-        for ppx in 0..pw {
-            let v = hash(ppx as u64 * 5 + py as u64 * 11 + 777);
-            let n = (v % 8) as f64;
-            buf[py][ppx] = Some(Color::Rgb(
-                (42.0 + depth * 20.0 + n) as u8,
-                (62.0 + depth * 15.0 + n) as u8,
-                (35.0 + depth * 10.0 + n) as u8,
-            ));
-        }
+    for i in 0..(w / (8.5 * k)) as i64 + 1 {
+        let x = (i as f32 * 8.5 + rnd(i, 13) * 5.0) * k;
+        let y = h * 0.705 + 4.0 * k * rnd(i, 14);
+        cv.rect(x as i32, y as i32, size, 4 * size, tint(c(0x5A3E3C)));
+        cluster(&mut cv, x, y - 1.5 * k, 4.2 * k, size, i + 900, bloom, &tint);
     }
 
-    // Cherry blossom orchard — branched trees
-    for (i, &(xf, sf)) in trees.iter().enumerate() {
-        let tx = (xf * pw as f64) as isize;
-        draw_cherry_tree_b(buf, ph, tx, tree_base, sf, (i as u64 + 1) * 10000);
-    }
+    tree(&mut cv, w, h, k, size, t, bloom, breeze, &tint);
 
-    // Balcony posts and rails
-    let rail_y   = ph * 87 / 100;
-    let post_top = rail_y.saturating_sub(ph * 12 / 100);
-    let blt  = Color::Rgb(118, 72, 34);
-    let bdk  = Color::Rgb(78, 46, 18);
-    let flt  = (128u8, 80u8, 36u8);
-    let fdk  = (92u8, 56u8, 22u8);
-    let phw  = (pw / 90).max(1) as isize;
-    for k in 0..=5usize {
-        let pxc = (pw * k / 5) as isize;
-        for py in post_top..rail_y {
-            for dx in -phw..=phw {
-                set_px(buf, pxc + dx, py as isize, if dx.abs() == phw { bdk } else { blt });
+    // Veranda: boards, rail and post
+    for py in floor as i32..cv.h { for px in 0..cv.w {
+        let d = (py as f32 - floor) / k;
+        let plank = (px as f32 - w * 0.5) / k / (6.0 + d * 0.55) + 80.0;
+        let grain = noise(plank.floor() * 5.0 + (px as f32 / k) / 11.0, d * 0.8, 15);
+        let col = if d < 1.0 { c(0xD89C68) } else { scale(c(0xB07848), if plank.fract() < 0.07 { 0.56 } else { 0.84 + 0.22 * (grain * 3.0).floor() / 2.0 - 0.006 * d }) };
+        cv.set(px, py, tint(col));
+    } }
+    let rail = (floor - 13.0 * k) as i32;
+    for (dy, tall) in [(0, 2), (6, 1)] { cv.rect(0, rail + dy * size, cv.w, tall * size, tint(c(0x9A5C3C))); cv.rect(0, rail + dy * size, cv.w, size, tint(c(0xC88454))); }
+    let mut x = 6.0 * k;
+    while x < w { cv.rect(x as i32, rail, 2 * size, 13 * size, tint(c(0x8A5036))); cv.rect(x as i32, rail, size, 13 * size, tint(c(0xB8744A))); x += 23.0 * k; }
+
+    // Post, eave and a glass wind chime
+    let post = (w * 0.055) as i32;
+    cv.rect(post, 0, 4 * size, floor as i32 + 2 * size, tint(c(0x7E4A34)));
+    cv.rect(post, 0, size, floor as i32 + 2 * size, tint(c(0xB8744A)));
+    cv.rect(0, 0, cv.w, 3 * size, tint(c(0x5E3630)));
+    cv.rect(0, 3 * size, cv.w, size, tint(c(0x9A5C3C)));
+    let bell = (w * 0.155, 10.0 * k);
+    let swing = (breeze * (t * 1.9).sin() * 2.2).round() as i32;
+    cv.rect(bell.0 as i32, 4 * size, size, 6 * size, tint(c(0xE8DCC8)));
+    cv.sprite((bell.0 - 3.0 * k) as i32, bell.1 as i32, size, false, &[".bbbbb.", "bWbrbbb", "bbrrrbb", "bbbrbbb", ".b...b."], |ch| Some(tint(match ch { 'b' => c(0xA8DCE8), 'W' => c(0xFFFFFF), 'r' => c(0xE85A5A), _ => return None })));
+    for j in 0..12 { let dx = swing * j / 8; if j < 4 { cv.rect(bell.0 as i32 + dx * size, (bell.1 + (5 + j) as f32 * k) as i32, size, size, tint(c(0xE8DCC8))); } else { cv.rect(bell.0 as i32 + (dx - 1) * size, (bell.1 + (5 + j) as f32 * k) as i32, 3 * size, size, tint(if j == 7 || j == 8 { c(0xE88AA0) } else { c(0xFFF6EA) })); } }
+
+    still_life(&mut cv, w, floor, k, size, t, cue, dark, &tint);
+
+    // Petals: a few during focus, a flurry on the break
+    let many = w * h / (k * k) / if cue.resting { 85.0 } else { lerp(700.0, 240.0, bloom) };
+    for i in 0..many as i64 {
+        let speed = lerp(3.0, 7.0, rnd(i, 60));
+        let run = t * speed + rnd(i, 61) * 300.0;
+        let span = h / k + 6.0;
+        let (n, y) = ((run / span) as i64, run % span - 3.0);
+        let x = (rnd(i + n * 331, 62) * (w / k + 60.0) - y * (0.5 + 0.5 * breeze) + 4.0 * (t * 1.1 + i as f32).sin()).rem_euclid(w / k + 10.0) - 5.0;
+        let col = tint([c(0xFFE4EC), c(0xFFC4D6), c(0xF8A4C0)][(i % 3) as usize]);
+        let (px, py) = ((x * k) as i32, (y * k) as i32);
+        if (t * 2.0 + i as f32) as i64 % 3 == 0 { cv.rect(px, py, size, size, col); } else { cv.rect(px, py, 2 * size, size, col); }
+    }
+    cv.into_buf(buf);
+}
+
+/// Blossom on a twig. Buds at first, then clusters that fill out.
+#[allow(clippy::too_many_arguments)]
+fn cluster(cv: &mut Canvas, x: f32, y: f32, r: f32, size: i32, id: i64, bloom: f32, tint: &dyn Fn(C) -> C) {
+    let k = size as f32;
+    let open = ease(rnd(id, 20) * 0.55, rnd(id, 20) * 0.55 + 0.45, bloom);
+    let r = r * lerp(0.35, 1.0, open);
+    let n = (r / k * 1.4) as i32 + 1;
+    for j in -n..=n { for i in -n..=n {
+        let (u, v) = (i as f32 * k / r / 1.25, j as f32 * k / r);
+        let cell = i as i64 + j as i64 * 97 + id * 3001;
+        if (u * u + v * v).sqrt() + 0.42 * (rnd(cell, 21) - 0.5) > 0.92 || rnd(cell, 22) > 0.30 + 0.68 * open { continue; }
+        let light = -0.60 * v - 0.25 * u + 0.60 * (rnd(cell, 23) - 0.5);
+        let col = if open < 0.25 { c(0xD8688C) } else if light > 0.36 { c(0xFFF2F6) } else if light > 0.02 { c(0xFFCBDB) } else if light > -0.34 { c(0xF4A2BE) } else { c(0xD07A9E) };
+        cv.rect(x as i32 + i * size, y as i32 + j * size, size, size, tint(col));
+    } }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn tree(cv: &mut Canvas, w: f32, h: f32, k: f32, size: i32, t: f32, bloom: f32, breeze: f32, tint: &dyn Fn(C) -> C) {
+    let foot = (w * 0.895, h * 0.82);
+    let bark = [c(0x3E2830), c(0x6A4644), c(0x9A6E5E)];
+    let limb = |cv: &mut Canvas, pts: &[(f32, f32)], thick: f32, thin: f32| {
+        let total = (pts.len() - 1) as f32;
+        for (s, pair) in pts.windows(2).enumerate() {
+            let (a, b) = (pair[0], pair[1]);
+            let n = (((b.0 - a.0).abs().max((b.1 - a.1).abs())) * 1.4) as i32 + 1;
+            for i in 0..=n {
+                let u = i as f32 / n as f32;
+                let wide = lerp(thick, thin, (s as f32 + u) / total);
+                let (x, y) = (foot.0 + lerp(a.0, b.0, u) * k, foot.1 + lerp(a.1, b.1, u) * k);
+                let half = (wide * 0.5).max(0.5);
+                for d in 0..(wide.max(1.0)) as i32 { for e in 0..(wide.max(1.0)) as i32 {
+                    let shade = if d == 0 || e == 0 { 2 } else if (d + e) as f32 > wide * 1.2 { 0 } else { 1 };
+                    cv.rect((x - half * k) as i32 + d * size, (y - half * k) as i32 + e * size, size, size, tint(bark[shade]));
+                } }
             }
         }
+    };
+    limb(cv, &[(0.0, 0.0), (-1.0, -14.0), (2.5, -27.0), (-1.5, -39.0), (3.0, -54.0), (9.0, -66.0)], 11.0, 5.0);
+    limb(cv, &[(-1.0, -37.0), (-14.0, -45.0), (-25.0, -45.0), (-40.0, -52.0), (-57.0, -50.0), (-70.0, -55.0)], 6.0, 1.0);
+    limb(cv, &[(2.0, -50.0), (-9.0, -59.0), (-23.0, -62.0), (-38.0, -67.0), (-52.0, -65.0)], 5.0, 1.0);
+    limb(cv, &[(2.0, -30.0), (12.0, -39.0), (22.0, -41.0)], 5.0, 2.0);
+    limb(cv, &[(-25.0, -45.0), (-32.0, -38.0), (-41.0, -36.0)], 3.0, 1.0);
+    let spots: [(f32, f32, f32); 25] = [
+        (-70.0, -55.0, 5.0), (-62.0, -52.0, 5.5), (-55.0, -55.0, 6.0), (-47.0, -50.0, 6.0), (-40.0, -55.0, 6.5), (-32.0, -49.0, 6.0), (-24.0, -49.0, 5.5), (-41.0, -36.0, 5.0), (-34.0, -38.0, 4.5),
+        (-52.0, -65.0, 5.5), (-45.0, -69.0, 6.0), (-36.0, -65.0, 6.5), (-27.0, -67.0, 6.5), (-17.0, -62.0, 6.0), (-9.0, -66.0, 6.5), (0.0, -62.0, 6.0), (8.0, -69.0, 7.0), (14.0, -59.0, 6.5),
+        (12.0, -42.0, 6.0), (21.0, -43.0, 6.5), (17.0, -51.0, 6.0), (-13.0, -49.0, 4.5), (-60.0, -61.0, 4.5), (5.0, -76.0, 7.0), (-20.0, -74.0, 6.5),
+    ];
+    for (i, (x, y, r)) in spots.into_iter().enumerate() {
+        let sway = breeze * (t * 1.0 + i as f32 * 0.6).sin() * (-x / 70.0).max(0.0) * 1.3;
+        cluster(cv, foot.0 + (x + sway.round()) * k, foot.1 + y * k, r * k, size, i as i64, bloom, tint);
     }
-    let mid_rail = post_top + (rail_y - post_top) / 2;
-    for &ry in &[post_top, mid_rail, rail_y] {
-        for h in 0..3usize {
-            let py = ry + h;
-            if py >= ph { continue; }
-            for ppx in 0..pw { buf[py][ppx] = Some(if h == 0 { blt } else { bdk }); }
-        }
-    }
-    let pw_plank = (pw / 9).max(3);
-    for py in (rail_y + 3)..ph {
-        let d = (py - rail_y) as f64 / (ph - rail_y).max(1) as f64;
-        for ppx in 0..pw {
-            let v = hash((ppx / pw_plank) as u64 * 13 + py as u64 * 7 + 5555);
-            let n = (v % 12) as u8;
-            buf[py][ppx] = Some(if ppx % pw_plank == 0 { bdk } else if d < 0.5 {
-                Color::Rgb(flt.0.saturating_add(n / 3), flt.1.saturating_add(n / 4), flt.2.saturating_add(n / 5))
-            } else {
-                Color::Rgb(fdk.0.saturating_add(n / 3), fdk.1.saturating_add(n / 4), fdk.2.saturating_add(n / 5))
-            });
-        }
-    }
+}
 
-    draw_tea_setup(buf, pw, ph);
-
-    // Falling petals
-    let pl  = Color::Rgb(255, 215, 228);
-    let pm  = Color::Rgb(245, 178, 202);
-    let pd  = Color::Rgb(222, 142, 168);
-    let n_petals = (pw * ph / 55).max(18).min(90);
-    let pcols = [pl, pm, pd, Color::Rgb(255, 235, 242)];
-    for i in 0..n_petals {
-        let h1  = hash(i as u64 + 2001);
-        let h2  = hash(i as u64 + 3001);
-        let xb  = (h1 % pw as u64) as usize;
-        let ys  = (h2 % ph as u64) as usize;
-        let spd = 1 + (h1 >> 20) % 2;
-        let sa  = 2.0 + (h2 >> 10 & 0xf) as f64 * 0.35;
-        let sf  = 0.028 + (h1 >> 15 & 0x7) as f64 * 0.005;
-        let phs = (h2 >> 8 & 0x3f) as f64;
-        let x   = (xb as f64 + (tick as f64 * sf + phs).sin() * sa) as isize;
-        let y   = ((ys + tick as usize * spd as usize) % ph) as isize;
-        if y >= (rail_y + 3) as isize { continue; }
-        let col = pcols[(h1 as usize) % pcols.len()];
-        set_px(buf, x, y, col);
-        if (h1 >> 24) % 3 != 0 { set_px(buf, x + 1, y, col); }
+/// The cat, a cushion and the tea things.
+#[allow(clippy::too_many_arguments)]
+fn still_life(cv: &mut Canvas, w: f32, floor: f32, k: f32, size: i32, t: f32, cue: &Cue, dark: f32, tint: &dyn Fn(C) -> C) {
+    let x = (w * 0.30) as i32;
+    let y = (floor + 7.0 * k) as i32;
+    for (j, (dx, wide)) in [(1, 18), (0, 20), (1, 18)].into_iter().enumerate() { cv.rect(x + (dx - 3) * size, y + j as i32 * size, wide * size, size, tint([c(0xE87868), c(0xC84E50), c(0x8E3440)][j])); }
+    let calico = |ch: char, cell: i32| Some(tint(match ch { 'f' | 'F' => if cell % 7 < 2 { c(0x3A3038) } else if cell % 7 == 4 { c(0xE89048) } else { c(0xFFF6EA) }, 'e' => c(0x3A6A3A), 'n' => c(0xF2A0A0), _ => return None }));
+    let patch = |rows: &[&str], cv: &mut Canvas, y: i32, shut: bool| for (j, row) in rows.iter().enumerate() { for (i, ch) in row.chars().enumerate() {
+        let ch = if shut && ch == 'e' { 'n' } else { ch };
+        // Curled up, the patches lie along her back instead
+        let cell = if cue.resting { match i { 2..=5 => 4, 6..=8 => 0, _ => 3 } } else { (i as i32 / 3) * 2 + (j as i32 / 3) * 3 };
+        if let Some(col) = calico(ch, cell) { cv.rect(x + i as i32 * size, y + j as i32 * size, size, size, col); }
+    } };
+    if cue.resting {
+        let breath = ((t * 0.9).sin() > 0.3) as i32;
+        patch(&CAT_ASLEEP[..2], cv, y - (5 + breath) * size, true);
+        patch(&CAT_ASLEEP[1..], cv, y - 4 * size, true);
+    } else {
+        patch(&CAT, cv, y - 11 * size, wander(t * 0.8, 30) > 0.86);
+        let flick = (1.6 * (t * 1.2).sin()).round() as i32;
+        for (dx, dy) in [(2, -1), (1, -1), (0, -2), (-1, -3 + flick.min(0)), (-1 - flick.max(0), -4)] { cv.rect(x + dx * size, y + dy * size, size, size, tint(c(0x3A3038))); }
     }
-
-    // Shoji room frame — drawn last, over everything
-    draw_shoji_frame(buf, pw, ph);
+    // Tray, pot and cup
+    let tx = (w * 0.55) as i32;
+    cv.rect(tx - 3 * size, y + size, 24 * size, size, tint(c(0x6A2E2C)));
+    cv.rect(tx - 2 * size, y + 2 * size, 22 * size, size, tint(c(0x3E1C20)));
+    cv.sprite(tx, y - 7 * size, size, false, &["....kk.....", "..kkkkkk...", ".gggggggg..", "gGggggggggg", "gggggggggg.", ".gggggggg..", "..kkkkkk...", "..........."], |ch| Some(tint(match ch { 'g' => c(0x4E7A72), 'G' => c(0xA8D0C0), 'k' => c(0x2E4A48), _ => return None })));
+    cv.sprite(tx + 13 * size, y - 3 * size, size, false, &["wwwww", "wbbww", "wwwww", ".www."], |ch| Some(tint(match ch { 'w' => c(0xF4EEE0), 'b' => c(0x5A8AC0), _ => return None })));
+    let warm = if cue.resting { 1.0 } else { 0.25 };
+    for i in 0..9 {
+        let u = (i as f32 / 9.0 + t * 0.10).fract();
+        let sx = tx as f32 + 15.0 * k + 1.8 * k * (u * 7.0 + t * 0.6).sin() * (0.4 + u);
+        for q in 0..size * size { cv.blend(sx as i32 + q % size, y - ((4.0 + u * 13.0) * k) as i32 + q / size, c(0xFFFFFF), 0.62 * (1.0 - u) * warm); }
+    }
+    if dark > 0.3 {
+        // Paper lamp for the evenings
+        let lx = (w * 0.45) as i32;
+        cv.glow(lx as f32 + 2.5 * k, y as f32 - 4.0 * k, 27.0 * k, c(0xFFA850), 0.46 * dark);
+        cv.rect(lx, y - 8 * size, 5 * size, 9 * size, c(0xFFDC98));
+        for j in [0, 4, 8] { cv.rect(lx, y + (j - 8) * size, 5 * size, size, c(0x7A4A30)); }
+    }
 }

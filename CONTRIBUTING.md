@@ -42,7 +42,7 @@ sudo apt install libasound2-dev
 | `src/animation/aurora.rs` | Aurora borealis scene |
 | `src/animation/blossom.rs` | Cherry blossom scene |
 | `src/animation/sunset.rs` | Sunset scene |
-| `src/animation/kit.rs` | Canvas, sprites and light for the session-aware scenes below |
+| `src/animation/kit.rs` | Canvas, noise, sprites and light shared by all scenes |
 | `src/animation/burrow.rs` | Wombat burrow scene |
 | `src/animation/train.rs` | Night train scene |
 | `src/animation/deep.rs` | Deep sea scene |

@@ -1,245 +1,245 @@
-use super::*;
+//! A brick hearth. The fire burns down to embers while you focus and is rekindled on breaks.
+//! The mantel clock tells the real time, and there is a cat.
 
-fn draw_fireplace(buf: &mut PixBuf, pw: usize, ph: usize) {
-    let side_w   = (pw * 19 / 100).max(4);
-    let mantel_h = (ph * 11 / 100).max(2);
-    let hearth_y = ph.saturating_sub((ph * 9 / 100).max(2));
-    let fire_x0  = side_w;
-    let fire_x1  = pw.saturating_sub(side_w);
+use super::{Cue, PixBuf, kit::*};
 
-    let mortar   = Color::Rgb(52, 47, 42);
+const FERN: [&str; 9] = ["..l...l....", "l..l.l..ll.", ".ll.ll.l...", "...lLl..ll.", ".ll.Lll.l..", "l..lLl.l...", "..ppppp....", "..pPPPp....", "...PPP....."];
 
-    let brick_h = (ph / 18).max(2);
-    let brick_w = (side_w / 3).max(3);
+pub(super) fn fill_fire(buf: &mut PixBuf, pw: usize, ph: usize, cue: &Cue) {
+    let mut cv = Canvas::new(pw, ph);
+    let (w, h) = (pw as f32, ph as f32);
+    let t = cue.tick as f32 * 0.1;
+    let size = unit(ph);
+    let k = size as f32;
+    let burnt = journey(cue);
+    let vigour = lerp(1.0, 0.30, ease(0.0, 1.0, burnt));
+    let cx = w * 0.5;
 
-    // Brick columns
-    for side in 0..2usize {
-        let xs = if side == 0 { 0 } else { pw.saturating_sub(side_w) };
-        for py in mantel_h..hearth_y {
-            for ppx in xs..(xs + side_w).min(pw) {
-                let row  = (py - mantel_h) / brick_h;
-                let off  = if row % 2 == 0 { 0 } else { brick_w / 2 };
-                let col_b = (ppx - xs + off) % brick_w;
-                let row_b = (py - mantel_h) % brick_h;
-                let v = hash(((row * 13 + (ppx - xs + off) / brick_w) as u64).wrapping_add(77));
-                let c = if row_b == 0 || col_b == 0 {
-                    mortar
-                } else if row_b == 1 {
-                    // shadow just below mortar joint
-                    Color::Rgb(
-                        90u8.saturating_add((v % 15) as u8),
-                        45u8.saturating_add(((v >> 4) % 10) as u8),
-                        30u8.saturating_add(((v >> 8) % 8) as u8),
-                    )
-                } else {
-                    Color::Rgb(
-                        135u8.saturating_add((v % 25) as u8),
-                        72u8.saturating_add(((v >> 4) % 18) as u8),
-                        52u8.saturating_add(((v >> 8) % 14) as u8),
-                    )
-                };
-                if py < buf.len() && ppx < buf[0].len() { buf[py][ppx] = Some(c); }
-            }
+    // Everything is measured from the middle of the hearth
+    let half = (27.0 * k).min(w * 0.36);
+    let floor = h - 17.0 * k;
+    let lintel = floor - 41.0 * k;
+    let shelf = lintel - 12.0 * k;
+    let arch = |x: f32| lintel + 6.0 * k * ((x - cx) / half).powi(2);
+    let inside = |x: f32, y: f32| (x - cx).abs() < half && y > arch(x) && y < floor;
+
+    let flick = 0.86 + 0.20 * wander(t * 2.6, 1) + 0.08 * wander(t * 9.0, 2);
+    let blaze = vigour.powf(0.6) * flick;
+    let seat = (cx + 2.0 * k * (wander(t * 1.4, 3) - 0.5), floor - 10.0 * k);
+
+    cv.fill(|px, py| {
+        let (x, y) = (px as f32 + 0.5, py as f32 + 0.5);
+        let (ax, ay) = (px.div_euclid(size), py.div_euclid(size));
+        let d = (((x - seat.0) * 0.8).powi(2) + (y - seat.1).powi(2)).sqrt() / k;
+        // Firelight on the room, in soft steps
+        let reach = band((1.30 * blaze / (1.0 + (d / 34.0).powi(2))).min(1.0), 12.0, ax, ay);
+        let room = c(0x423C58);
+        let light = |col: C, gain: f32| { let l = reach * gain; [col[0] * (room[0] / 255.0 + l * 1.30), col[1] * (room[1] / 255.0 + l * 0.86), col[2] * (room[2] / 255.0 + l * 0.46)] };
+        let brick = |bx: i32, by: i32, dark: f32| {
+            let row = by.div_euclid(5);
+            let off = bx + if row % 2 == 0 { 0 } else { 5 };
+            let (u, v) = (off.rem_euclid(10), by.rem_euclid(5));
+            let id = off.div_euclid(10) as i64 + row as i64 * 613;
+            if u == 9 || v == 4 { return scale(c(0x5A4A48), dark); }
+            let tone = [c(0xA85440), c(0x964838), c(0xB86248), c(0x8A4440)][(rnd(id, 4) * 4.0) as usize % 4];
+            let speck = if rnd(bx as i64 + by as i64 * 733, 5) > 0.90 { 0.86 } else { 1.0 };
+            // Lit from below: the lower edge of each brick is brighter
+            scale(tone, dark * speck * if v == 3 { 1.16 } else if v == 0 { 0.84 } else { 1.0 })
+        };
+        if inside(x, y) {
+            let soot = lerp(0.34, 0.72, ((y - lintel) / (floor - lintel)).clamp(0.0, 1.0));
+            return light(brick(ax + 3, ay + 2, soot), 0.95);
+        }
+        if y >= floor + 3.0 * k {
+            // Floorboards, narrowing with distance
+            let depth = (y - floor + 5.0 * k) / (20.0 * k);
+            let plank = ((x - cx) / k / (0.55 + depth) / 11.0 + 100.0).floor();
+            let seam = ((x - cx) / k / (0.55 + depth) / 11.0 + 100.0).fract() < 0.09;
+            let grain = noise((x - cx) / k / 14.0 + plank * 7.0, y / k * 0.9, 6);
+            return light(scale(c(0x9A6038), if seam { 0.45 } else { 0.72 + 0.16 * rnd(plank as i64, 7) + 0.30 * (grain * 3.0).floor() / 3.0 }), 0.92);
+        }
+        if y >= floor {
+            let slab = ((x - cx) / k / 13.0 + 50.0).fract() < 0.08;
+            return light(scale(c(0x9C9298), if slab { 0.5 } else if y < floor + k { 1.15 } else { 0.85 }), 1.05);
+        }
+        // Stone surround: voussoirs over the arch, quoins down the sides
+        let edge = if y < arch(x) { arch(x) - y } else { (x - cx).abs() - half };
+        if (x - cx).abs() < half + 5.0 * k && edge >= 0.0 && edge < 5.0 * k && y > shelf + 4.0 * k {
+            let along = if y < arch(x) && (x - cx).abs() < half { (x - cx) / k / 6.0 + 40.0 } else { y / k / 6.0 + 40.0 };
+            let gap = along.fract() < 0.16 || edge > 4.2 * k;
+            return light(scale(c(0xB0A6A4), if gap { 0.5 } else { 0.78 + 0.22 * rnd(along as i64, 8) }), 0.80);
+        }
+        let shade = if y < shelf { 0.60 } else if y < shelf + 9.0 * k { 0.78 } else { 1.0 };
+        light(brick(ax, ay, 1.0), 0.72 * shade)
+    });
+
+    flames(&mut cv, cx, floor, arch(cx), k, size, t, vigour, &inside);
+    logs(&mut cv, cx, floor, k, size, t, burnt);
+    // Small flames licking in front of the logs
+    for px in (cx - 17.0 * k) as i32..(cx + 17.0 * k) as i32 {
+        let x = (px - cx as i32).div_euclid(size) as f32;
+        let tall = vigour * (9.0 * noise(x / 3.2, t * 2.2, 30) - 1.5) * (1.0 - (x / 17.0).powi(2));
+        for j in 0..(tall.max(0.0) * k) as i32 {
+            let u = j as f32 / (tall * k);
+            cv.blend(px, (floor - 2.5 * k) as i32 - j, if u < 0.4 { c(0xFFE27A) } else if u < 0.75 { c(0xFF9A2E) } else { c(0xE2481E) }, 0.85);
         }
     }
+    grate(&mut cv, cx, floor, k, size, blaze);
+    for i in 0..22i64 {
+        let life = t * lerp(0.35, 0.7, rnd(i, 40)) + rnd(i, 41) * 7.0;
+        let (n, u) = (life as i64, life.fract());
+        if rnd(i * 60 + n, 42) > 0.25 + 0.75 * vigour { continue; }
+        let x = cx + (rnd(i * 60 + n, 43) - 0.5) * 30.0 * k + 3.0 * k * (u * 7.0 + i as f32).sin();
+        let y = floor - 10.0 * k - u * 34.0 * k;
+        if inside(x, y) { cv.rect(x as i32, y as i32, size, size, mix(c(0xFFE9A0), c(0xC2381A), u)); }
+    }
+    mantel(&mut cv, cx, shelf, half, k, size, t, cue.hour, blaze);
+    rug_and_cat(&mut cv, cx, h, floor, k, size, t, cue, blaze);
+    cv.into_buf(buf);
+}
 
-    // Mantelpiece — warm oak wood grain
-    for py in 0..mantel_h {
-        for ppx in 0..pw {
-            if py >= buf.len() || ppx >= buf[0].len() { continue; }
-            let grain = hash((ppx as u64 / 2).wrapping_add((py as u64 * 3).wrapping_mul(17)));
-            let grain_line = (py * pw + ppx / 3) % 7 == 0;
-            let (r, g, b) = if py == mantel_h - 1 {
-                (52u8, 31u8, 12u8)  // dark underside shadow
-            } else if grain_line {
-                (72u8.saturating_add((grain % 10) as u8), 43u8.saturating_add((grain % 8) as u8), 16u8.saturating_add((grain % 5) as u8))
-            } else {
-                (88u8.saturating_add((grain % 18) as u8), 54u8.saturating_add((grain % 13) as u8), 22u8.saturating_add((grain % 9) as u8))
-            };
-            buf[py][ppx] = Some(Color::Rgb(r, g, b));
+/// Tongues of fire: noise streams upwards and is cut into five flat colours.
+#[allow(clippy::too_many_arguments)]
+fn flames(cv: &mut Canvas, cx: f32, floor: f32, top: f32, k: f32, size: i32, t: f32, vigour: f32, inside: &impl Fn(f32, f32) -> bool) {
+    let tall = (floor - top) / k * lerp(0.26, 1.12, vigour);
+    let wide = lerp(14.0, 21.5, vigour);
+    let inks = [c(0x8E1F1C), c(0xD23A1C), c(0xF2701E), c(0xFFB030), c(0xFFE878), c(0xFFFBE0)];
+    for py in top as i32..floor as i32 { for px in (cx - 26.0 * k) as i32..(cx + 26.0 * k) as i32 {
+        if !inside(px as f32, py as f32) { continue; }
+        let x = (px - cx as i32).div_euclid(size) as f32;
+        let up = (floor as i32 - py).div_euclid(size) as f32 - 3.0;
+        let v = up / tall;
+        if !(-0.05..1.1).contains(&v) { continue; }
+        // The whole column leans and curls more the higher it gets
+        let curl = (noise(x / 15.0 + 3.0, v * 2.6 - t * 1.5, 10) - 0.5) * 15.0 * v.max(0.0).sqrt();
+        let u = (x + curl) / wide;
+        // Three peaks of different heights that trade places
+        let peak = |c0: f32, r: f32, i: u64| (1.0 - ((u - c0) / r).powi(2)).max(0.0) * lerp(0.70, 1.08, wander(t * 0.9, 12 + i));
+        let outline = peak(0.0, 0.62, 0).max(peak(-0.50, 0.46, 1) * 0.78).max(peak(0.48, 0.48, 2) * 0.84);
+        let body = noise(x / 4.6 + curl * 0.10, up / 7.5 - t * 3.6, 15) * 0.62 + noise(x / 2.2, up / 3.6 - t * 5.4, 16) * 0.38;
+        let heat = (outline - v) * 1.75 + (body - 0.44) * lerp(0.80, 1.45, v.clamp(0.0, 1.0));
+        if heat < 0.10 { continue; }
+        let step = ((heat - 0.10) * 4.6) as usize;
+        cv.set(px, py, inks[step.min(5)]);
+    } }
+    cv.glow(cx, floor - tall * 0.35 * k, tall * 1.05 * k, c(0xFF7A28), 0.22 * vigour + 0.05);
+}
+
+fn logs(cv: &mut Canvas, cx: f32, floor: f32, k: f32, size: i32, t: f32, burnt: f32) {
+    // Ember bed
+    for i in -18..=18i32 {
+        let tall = (3.2 - (i as f32 / 9.5).powi(2) * 0.8).max(0.0) + rnd(i as i64, 20);
+        for j in 0..tall as i32 {
+            let heat = wander(t * 0.5 + i as f32 * 0.7, 21 + j as u64) * lerp(0.8, 1.25, burnt);
+            cv.rect(cx as i32 + i * size, floor as i32 - (j + 1) * size, size, size, ramp(&[c(0x2A1214), c(0x8E2418), c(0xF2581E), c(0xFFC050)], heat));
         }
     }
-
-    // Hearth floor — stone flags outside, carpet in centre
-    let carpet_x0 = fire_x0.saturating_sub(fire_x0 / 3);
-    let carpet_x1 = (fire_x1 + (pw - fire_x1) / 3).min(pw);
-    for py in hearth_y..ph {
-        for ppx in 0..pw {
-            if py >= buf.len() || ppx >= buf[0].len() { continue; }
-            let on_carpet = ppx >= carpet_x0 && ppx < carpet_x1;
-            if on_carpet {
-                let cx = ppx - carpet_x0;
-                let cy = py - hearth_y;
-                let cw = carpet_x1 - carpet_x0;
-                let ch = ph - hearth_y;
-                let border = cx == 0 || cx == cw.saturating_sub(1) || cy == 0 || cy == ch.saturating_sub(1);
-                let inner_border = cx == 2 || cx == cw.saturating_sub(3) || cy == 2 || cy == ch.saturating_sub(3);
-                let v = hash(ppx as u64 * 7 + py as u64 * 13 + 8888);
-                let noise = (v % 12) as u8;
-                buf[py][ppx] = Some(if border || inner_border {
-                    Color::Rgb(130u8.saturating_add(noise / 2), 40u8.saturating_add(noise / 4), 18u8.saturating_add(noise / 4))
-                } else {
-                    Color::Rgb(105u8.saturating_add(noise), 28u8.saturating_add(noise / 3), 18u8.saturating_add(noise / 3))
-                });
-            } else {
-                let v = hash(((ppx / 5) as u64).wrapping_add((py * 53) as u64));
-                buf[py][ppx] = Some(Color::Rgb(
-                    78u8.saturating_add((v % 18) as u8),
-                    76u8.saturating_add(((v >> 4) % 14) as u8),
-                    72u8.saturating_add(((v >> 8) % 11) as u8),
-                ));
-            }
-        }
-    }
-
-    // Logs — two overlapping logs sitting at the base of the fire
-    let log_h  = (ph * 5 / 100).max(2);
-    let log_y0 = hearth_y.saturating_sub(log_h + 1);
-    let fire_w = fire_x1 - fire_x0;
-    let log_hw = fire_w / 2;
-    let logs: &[(isize, u8, u8, u8)] = &[
-        (fire_x0 as isize + fire_w as isize / 3,     58, 32, 12),
-        (fire_x0 as isize + fire_w as isize * 2 / 3, 48, 26, 10),
-    ];
-    for &(cx, lr, lg, lb) in logs {
-        for dy in 0..log_h {
-            let py = log_y0 + dy;
-            if py >= ph { continue; }
-            let ry = dy as f64 / log_h as f64;
-            let half_w = (log_hw as f64 * (1.0 - (ry * 2.0 - 1.0).powi(2)).sqrt()) as isize;
-            for dx in -half_w..=half_w {
-                let px = cx + dx;
-                if px < fire_x0 as isize || px as usize >= fire_x1 { continue; }
-                let v = hash(px as u64 * 5 + py as u64 * 11 + 3030);
-                let bark = (v % 3 == 0) as u8 * 12;
-                let ember = if dy == 0 { 30u8 } else { 0u8 };
-                buf[py][px as usize] = Some(Color::Rgb(
-                    lr.saturating_add(bark).saturating_add(ember),
-                    lg.saturating_add(bark / 2),
-                    lb.saturating_add(bark / 3),
-                ));
-            }
-        }
-    }
-
-    // Iron grate — vertical bars across lower portion of fire opening
-    let grate_h  = (ph * 10 / 100).max(3);
-    let grate_y0 = hearth_y.saturating_sub(grate_h);
-    let bar_w    = 1usize;
-    let gap_w    = (fire_x1 - fire_x0) / 10;
-    let gap_w    = gap_w.max(2);
-    let iron_hi  = Color::Rgb(48, 45, 42);
-    let iron_dk  = Color::Rgb(22, 20, 18);
-    // horizontal rail at top and bottom of grate
-    for ppx in fire_x0..fire_x1 {
-        if grate_y0 < buf.len() { buf[grate_y0][ppx] = Some(iron_hi); }
-        if hearth_y < buf.len() && hearth_y < ph { buf[hearth_y.min(ph-1)][ppx] = Some(iron_dk); }
-    }
-    // vertical bars
-    let mut bx = fire_x0 + gap_w / 2;
-    while bx + bar_w <= fire_x1 {
-        for py in grate_y0..hearth_y {
-            if py >= buf.len() { continue; }
-            for dx in 0..bar_w {
-                let px = bx + dx;
-                if px < buf[0].len() {
-                    buf[py][px] = Some(if dx == 0 { iron_hi } else { iron_dk });
-                }
-            }
-        }
-        bx += gap_w;
+    // Two logs side by side and one across the top, which sinks as it is eaten away
+    let gone = ease(0.15, 1.0, burnt);
+    for (n, (x, y, long, r)) in [(-9.0, 5.0, 23.0, 3.0), (9.5, 4.8, 22.0, 2.9), (0.5, 9.8 - 3.4 * gone, 25.0, 2.9)].into_iter().enumerate() {
+        let r: f32 = r * (1.0 - 0.28 * gone);
+        let long: f32 = long * if n == 2 { 1.0 - 0.36 * gone } else { 1.0 - 0.10 * gone };
+        for i in 0..long as i32 { for j in -(r as i32) - 1..=r as i32 {
+            let v = (j as f32 + 0.5) / r;
+            if v.abs() > 1.0 { continue; }
+            let (px, py) = ((cx + (x - long * 0.5 + i as f32) * k) as i32, (floor - (y - j as f32) * k) as i32);
+            let cap = i < 2 && n != 1 || i as f32 >= long.floor() - 2.0 && n == 1;
+            let id = i as i64 + j as i64 * 57 + n as i64 * 4000;
+            let bark = if cap { if j.rem_euclid(2) == 0 { c(0xD89A5C) } else { c(0xA86A3C) } }
+                else if v < -0.5 { c(0x8A5232) } else if v > 0.45 { c(0x3A1E18) } else { c(0x64382A) };
+            let char = rnd(id, 24) < 0.12 + 0.62 * gone;
+            let pulse = wander(t * 0.7 + rnd(id / 3, 25) * 9.0, 26);
+            let col = if char && rnd(id, 27) < 0.30 + 0.25 * v { ramp(&[c(0x6A1A14), c(0xF2541C), c(0xFFC458)], pulse) } else if char { c(0x2A1818) } else { bark };
+            cv.rect(px, py, size, size, col);
+        } }
     }
 }
 
-pub(super) fn fill_fire(buf: &mut PixBuf, pw: usize, ph: usize, tick: u64) {
-    if pw < 10 || ph < 10 { return; } // no room for a hearth
-    let side_w   = (pw * 19 / 100).max(4);
-    let mantel_h = (ph * 11 / 100).max(2);
-    let hearth_y = ph.saturating_sub((ph * 9 / 100).max(2));
-    let fire_x0  = side_w;
-    let fire_x1  = pw.saturating_sub(side_w);
-    let fire_pw  = fire_x1.saturating_sub(fire_x0);
-    let fire_ph  = hearth_y.saturating_sub(mantel_h);
-
-    // Dark room background
-    for py in 0..ph { for ppx in 0..pw { buf[py][ppx] = Some(Color::Rgb(5, 4, 3)); } }
-
-    // Back wall of fireplace — soot-stained, darker than room to push it back
-    for py in mantel_h..hearth_y {
-        for ppx in fire_x0..fire_x1 {
-            let v = hash(ppx as u64 * 3 + py as u64 * 7 + 999);
-            buf[py][ppx] = Some(Color::Rgb(
-                11u8.saturating_add((v % 4) as u8),
-                9u8.saturating_add(((v >> 4) % 3) as u8),
-                8u8.saturating_add(((v >> 8) % 3) as u8),
-            ));
-        }
+fn grate(cv: &mut Canvas, cx: f32, floor: f32, k: f32, size: i32, blaze: f32) {
+    let iron = mix(c(0x15121C), c(0x7A3A20), 0.25 * blaze);
+    let shine = mix(c(0x3A3244), c(0xFF9A50), 0.55 * blaze);
+    let y = (floor - 5.0 * k) as i32;
+    cv.rect((cx - 21.0 * k) as i32, y, 43 * size, size, shine);
+    cv.rect((cx - 21.0 * k) as i32, y + size, 43 * size, size, iron);
+    for i in 0..8 { cv.rect((cx - 20.0 * k) as i32 + i * 6 * size - size, y - size, size, 7 * size, iron); }
+    for s in [-1.0, 1.0] {
+        let x = (cx + s * 22.0 * k) as i32;
+        cv.rect(x, y - 5 * size, 2 * size, 12 * size, iron);
+        cv.rect(x - size / 2, y - 7 * size, 2 * size + size, 2 * size, c(0xC08A3A));
     }
+}
 
-    // Fire — hash-based crackle: each column flickers independently, no sine sweep
-    let crackle_t = tick / 4;
-    let blend_f   = (tick % 4) as f64 / 4.0;
-    for ppx in fire_x0..fire_x1 {
-        let local_x = ppx - fire_x0;
-        let cx      = (local_x as f64 - fire_pw as f64 / 2.0).abs() / (fire_pw as f64 / 2.0);
-        let arch    = (1.0 - cx * 0.65).max(0.0);
-
-        // Current and next crackle state blended — independent per column
-        let ha = hash(ppx as u64 * 11 + crackle_t * 37 + 101);
-        let hb = hash(ppx as u64 * 11 + (crackle_t + 1) * 37 + 101);
-        let ca = (ha % 100) as f64 / 100.0 * 0.30 - 0.09;
-        let cb = (hb % 100) as f64 / 100.0 * 0.30 - 0.09;
-        // Slight neighbour influence so adjacent columns aren't totally unrelated
-        let hn = hash((ppx as u64 + 1) * 11 + crackle_t * 37 + 101);
-        let cn = (hn % 100) as f64 / 100.0 * 0.30 - 0.09;
-        let crackle = (ca * (1.0 - blend_f) + cb * blend_f) * 0.75 + cn * 0.25;
-
-        let height = ((arch + crackle).clamp(0.1, 1.0) * 0.58 * fire_ph as f64) as usize;
-        let top    = hearth_y.saturating_sub(height);
-
-        for py in top..hearth_y {
-            let f = (py - top) as f64 / height.max(1) as f64;
-            buf[py][ppx] = Some(
-                if f < 0.20 { let v = f/0.20; Color::Rgb(255, (210.0*v+45.0) as u8, (90.0*(1.0-v)) as u8) }
-                else if f < 0.60 { let v = (f-0.20)/0.40; Color::Rgb(255, (45.0*(1.0-v)) as u8, 0) }
-                else { Color::Rgb(((1.0-(f-0.60)/0.40)*240.0).max(0.0) as u8, 0, 0) }
-            );
-        }
+#[allow(clippy::too_many_arguments)]
+fn mantel(cv: &mut Canvas, cx: f32, shelf: f32, half: f32, k: f32, size: i32, t: f32, hour: f32, blaze: f32) {
+    let y = shelf as i32;
+    let long = (half + 15.0 * k).min(cv.w as f32 * 0.5 - k) as i32;
+    let x0 = cx as i32 - long;
+    for (dy, tall, col) in [(0, 1, 0xC07E48), (1, 2, 0x8E5630), (3, 1, 0x5C341E)] {
+        for x in 0..long * 2 { let g = 0.88 + 0.20 * noise(x as f32 / k / 9.0, dy as f32, 50); cv.rect(x0 + x, y + dy * size, 1, tall * size, scale(c(col), g * (0.62 + 0.28 * blaze))); }
     }
-
-    // Sparks — brief bright pixels near flame tips
-    let n_sparks = (fire_pw / 2).max(3);
-    for i in 0..n_sparks {
-        let hs = hash(i as u64 * 17 + tick / 5 * 31 + 555);
-        if hs % 4 != 0 { continue; }
-        let sx = fire_x0 + (hs >> 10) as usize % fire_pw.max(1);
-        let sy = mantel_h + (hs >> 20) as usize % (fire_ph * 2 / 5).max(1);
-        set_px(buf, sx as isize, sy as isize, match (hs >> 5) % 3 {
-            0 => Color::Rgb(255, 210, 60),
-            1 => Color::Rgb(255, 150, 25),
-            _ => Color::Rgb(255, 255, 190),
-        });
+    let dim = 0.58 + 0.30 * blaze;
+    let at = |u: f32| (cx + u * k) as i32;
+    // Clock
+    let (fx, fy) = (cx + 0.5 * k, shelf - 8.0 * k);
+    cv.rect(at(-6.0), y - 2 * size, 13 * size, 2 * size, scale(c(0x6E4024), dim));
+    cv.disc(fx, fy, 7.5 * k, 7.5 * k, scale(c(0x8E5630), dim));
+    cv.disc(fx, fy, 6.5 * k, 6.5 * k, scale(c(0xD8A850), dim));
+    cv.disc(fx, fy, 5.5 * k, 5.5 * k, scale(c(0xFFF4D8), 0.75 + 0.25 * blaze));
+    for n in 0..4 { let (s, co) = (n as f32 * 1.5708).sin_cos(); cv.rect((fx + s * 4.6 * k - 0.5 * k).round() as i32, (fy - co * 4.6 * k - 0.5 * k).round() as i32, size, size, c(0xA07840)); }
+    for (turn, len, col) in [(hour.fract(), 4.2, c(0x2A1E2C)), (hour / 12.0, 2.7, c(0x9A2E2E))] {
+        let (s, co) = (turn * 6.28319).sin_cos();
+        for d in 0..size { cv.line((fx - 0.5, fy - 0.5 + d as f32), (fx - 0.5 + s * len * k, fy - 0.5 + d as f32 - co * len * k), col); }
     }
-
-    // Depth — shadow gradient at inner edges of opening, simulating column thickness
-    let shadow_w = (fire_pw / 6).max(3);
-    for py in mantel_h..hearth_y {
-        for dx in 0..shadow_w {
-            let alpha = (1.0 - dx as f64 / shadow_w as f64) * 0.78;
-            for &px in &[fire_x0 + dx, fire_x1.saturating_sub(1 + dx)] {
-                if px < buf[0].len() {
-                    if let Some(Color::Rgb(r, g, b)) = buf[py][px] {
-                        buf[py][px] = Some(Color::Rgb(
-                            (r as f64 * (1.0 - alpha)) as u8,
-                            (g as f64 * (1.0 - alpha)) as u8,
-                            (b as f64 * (1.0 - alpha)) as u8,
-                        ));
-                    }
-                }
-            }
-        }
+    cv.sprite(at(-27.0), y - 9 * size, size, false, &FERN, |ch| Some(scale(match ch { 'l' => c(0x6AA84A), 'L' => c(0x3E7A3A), 'p' => c(0xC8704A), 'P' => c(0x9A4E34), _ => return None }, dim)));
+    let mut x = at(15.0);
+    for (i, col) in [0xB8423A, 0x3A7A74, 0xD8A040, 0x4A5AA0, 0x8A3A62].into_iter().enumerate() {
+        let (wide, tall) = (2 + (i % 2) as i32, 8 + [0, 2, 1, 3, 0][i]);
+        cv.rect(x, y - tall * size, wide * size, tall * size, scale(c(col), dim));
+        cv.rect(x, y - (tall - 2) * size, wide * size, size, scale(c(0xF0DCA0), dim));
+        x += wide * size;
     }
+    for (u, tall) in [(-36.0, 7), (32.0, 5), (36.0, 8)] {
+        let x = at(u);
+        if (u.abs() + 2.0) * k > long as f32 { continue; }
+        cv.rect(x - size, y - size, 4 * size, size, scale(c(0xC8963C), dim));
+        cv.rect(x, y - tall * size, 2 * size, (tall - 1) * size, c(0xE8DCC0));
+        cv.rect(x + size, y - tall * size, size, (tall - 1) * size, c(0xB8A88C));
+        let lean = ((wander(t * 2.4, 55 + tall as u64) - 0.5) * 2.2) as i32;
+        let fy = y - tall * size;
+        cv.glow(x as f32 + k, fy as f32 - 2.0 * k, 12.0 * k, c(0xFFA850), 0.34 + 0.08 * wander(t * 6.0, tall as u64));
+        cv.rect(x, fy - 2 * size, 2 * size, 2 * size, c(0xFFC850));
+        cv.rect(x + lean * size, fy - 4 * size, size, 2 * size, c(0xFFF0B0));
+    }
+}
 
-    // Fireplace structure drawn on top
-    draw_fireplace(buf, pw, ph);
+#[allow(clippy::too_many_arguments)]
+fn rug_and_cat(cv: &mut Canvas, cx: f32, h: f32, floor: f32, k: f32, size: i32, t: f32, cue: &Cue, blaze: f32) {
+    let cy = lerp(floor + 3.0 * k, h, 0.58);
+    let (rx, ry) = (31.0 * k, 5.6 * k);
+    for py in (cy - ry) as i32..=(cy + ry) as i32 { for px in (cx - rx) as i32..=(cx + rx) as i32 {
+        let (u, v) = ((px as f32 - cx) / rx, (py as f32 - cy) / ry);
+        let d = (u * u + v * v).sqrt();
+        if d > 1.0 { continue; }
+        let ring = (d * 6.0) as i32;
+        let col = match ring { 5 => c(0xE0B060), 4 => c(0x9A2E34), 3 => if ((u * 22.0) as i32).rem_euclid(2) == 0 { c(0xE0B060) } else { c(0x2E4A62) }, 2 => c(0x2E4A62), _ => c(0xB03A3A) };
+        cv.set(px, py, scale(col, 0.42 + 0.55 * blaze * (1.0 - 0.35 * v)));
+    } }
+    let fur = |ch: char| Some(match ch { 'f' => c(0x66708C), 'F' => c(0x98A2BC), 'e' => c(0xF2C84A), 'n' => c(0xD8A0A0), _ => return None });
+    let rim = c(0xFFC890);
+    if cue.resting {
+        let breath = ((t * 0.9).sin() > 0.3) as i32;
+        let (x, y) = ((cx - 7.0 * k) as i32, (cy - 5.0 * k) as i32);
+        cv.sprite(x, y - breath * size, size, false, &CAT_ASLEEP[..2], |ch| if ch == 'f' { Some(mix(c(0x66708C), rim, 0.55 * blaze)) } else { None });
+        cv.sprite(x, y + size, size, false, &CAT_ASLEEP[1..], |ch| if ch == 'e' { Some(c(0x2E3448)) } else { fur(ch) });
+        for (dx, dy) in [(4, 1), (7, 1), (5, 2), (8, 2), (4, 3)] { cv.rect(x + dx * size, y + dy * size, size, size, c(0x444C66)); }
+    } else {
+        // Sitting with its back to us, tail ticking
+        let (x, y) = ((cx - 24.0 * k) as i32, (cy - 11.0 * k) as i32);
+        let blink = wander(t * 0.8, 60) > 0.86;
+        cv.sprite(x, y, size, false, &CAT, |ch| if ch == 'e' && blink { fur('f') } else { fur(ch) });
+        for (j, edge) in [(0, 11), (1, 11), (4, 10), (5, 10), (6, 10), (7, 10), (8, 10)] { cv.rect(x + edge * size, y + j * size, size, size, mix(c(0x66708C), rim, 0.75 * blaze)); }
+        for (dx, dy) in [(7, 5), (8, 5), (6, 7), (7, 7), (5, 9), (6, 9)] { cv.rect(x + dx * size, y + dy * size, size, size, c(0x444C66)); }
+        let flick = (2.4 * (t * 1.1).sin()).round() as i32;
+        for (i, (dx, dy)) in [(2, 11), (1, 11), (0, 10), (-1, 9), (-1, 8)].into_iter().enumerate() { cv.rect(x + (dx - if i > 2 { flick.max(0) } else { 0 }) * size, y + (dy - if i > 2 { flick.abs() / 2 } else { 0 }) * size, size, size, c(if i % 2 == 0 { 0x66708C } else { 0x444C66 })); }
+    }
 }

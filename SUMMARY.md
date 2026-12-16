@@ -1,8 +1,9 @@
-### New scenes that follow your session
-- Burrow: a wombat digs, then naps
-- Train: the moon crosses the sky
-- Deep: a submarine sinks and returns
-- Lanterns: the sky slowly fills
-### Fixed
-- Scrolling no longer changes render mode
-- Progress bar readable on light themes
+### All scenes redrawn
+- Waves: sail to the lighthouse by night
+- Rain: windows light up, breaks clear
+- Leaves: the tree sheds, a fox visits
+- Stars: fly to a planet, then land
+- Fire: burns to embers, has a cat
+- Aurora: builds as you focus
+- Blossom: blooms under the real sky
+- Sunset: sets with your session

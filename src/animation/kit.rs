@@ -21,6 +21,46 @@ pub fn wander(x: f32, k: u64) -> f32 {
     lerp(rnd(i as i64, k), rnd(i as i64 + 1, k), t * t * (3.0 - 2.0 * t))
 }
 
+/// Smooth 2-D noise in 0..1.
+pub fn noise(x: f32, y: f32, k: u64) -> f32 {
+    let (ix, iy) = (x.floor(), y.floor());
+    let at = |dx: i64, dy: i64| rnd((ix as i64 + dx) + (iy as i64 + dy) * 7919, k);
+    let ease = |t: f32| t * t * (3.0 - 2.0 * t);
+    let (tx, ty) = (ease(x - ix), ease(y - iy));
+    lerp(lerp(at(0, 0), at(1, 0), tx), lerp(at(0, 1), at(1, 1), tx), ty)
+}
+
+/// Two layers of noise: shapes with ragged edges.
+pub fn rough(x: f32, y: f32, k: u64) -> f32 { noise(x, y, k) * 0.66 + noise(x * 2.3, y * 2.3, k + 1) * 0.34 }
+
+/// 0 below `a`, 1 above `b`, smooth between.
+pub fn ease(a: f32, b: f32, x: f32) -> f32 {
+    let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// Colour along a list of evenly spaced stops.
+pub fn ramp(stops: &[C], v: f32) -> C {
+    let x = v.clamp(0.0, 0.9999) * (stops.len() - 1) as f32;
+    mix(stops[x as usize], stops[x as usize + 1], x.fract())
+}
+
+/// Cut a smooth value into `n` flat steps, with a dithered pattern where they meet.
+pub fn band(v: f32, n: f32, px: i32, py: i32) -> f32 {
+    const BAYER: [f32; 16] = [0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0];
+    let d = BAYER[((py & 3) * 4 + (px & 3)) as usize] / 16.0;
+    ((v * n + (d - 0.5) * 0.8).round() / n).clamp(0.0, 1.0)
+}
+
+/// Pixels per unit of artwork: scenes are drawn for about 84 rows and doubled on big screens.
+pub fn unit(h: usize) -> i32 { ((h as f32 / 84.0).round() as i32).max(1) }
+
+pub const CAT: [&str; 12] = [
+    "........f..f..", "........ffff..", "........fefe..", "........ffffn.", ".......ffff...", "......fffff...",
+    ".....ffffff...", "....fffffff...", "....fffffff...", "...ffffffff...", "...ffffffff...", "...ffff.f.ff..",
+];
+pub const CAT_ASLEEP: [&str; 6] = ["...ffffff.....", "..fffffffff.f.", ".fffffffffffff", "ffffffffffffef", "fFFfffffffffff", ".ffFFFFFFfff.."];
+
 pub struct Canvas { pub w: i32, pub h: i32, px: Vec<C> }
 
 impl Canvas {
@@ -82,6 +122,59 @@ impl Canvas {
                 self.rect(x + i * size, y + j as i32 * size, size, size, col);
             }
         }
+    }
+
+    /// As `sprite`, but leaning: each column is shifted by `slope` from the middle out.
+    pub fn sprite_on_slope(&mut self, x: i32, y: i32, size: i32, flip: bool, slope: f32, rows: &[&str], ink: impl Fn(char) -> Option<C>) {
+        for (j, row) in rows.iter().enumerate() {
+            let n = row.len() as i32;
+            for (i, ch) in row.chars().enumerate() {
+                let Some(col) = ink(ch) else { continue };
+                let i = if flip { n - 1 - i as i32 } else { i as i32 };
+                let lift = (slope * (i - n / 2) as f32).round() as i32;
+                let lean = (slope * (j as i32 - rows.len() as i32) as f32 * -0.6).round() as i32;
+                self.rect(x + (i + lean) * size, y + (j as i32 + lift) * size, size, size, col);
+            }
+        }
+    }
+
+    /// Mirror everything above `shore` into the water below it. `shift` bends each row sideways.
+    pub fn reflect(&mut self, shore: i32, stretch: f32, dim: f32, tint: C, amount: f32, shift: impl Fn(i32, i32) -> f32) {
+        let above = self.px.clone();
+        for y in shore.max(0)..self.h {
+            let d = y - shore;
+            let sy = (shore - 1 - (d as f32 * stretch) as i32).clamp(0, self.h - 1);
+            for x in 0..self.w {
+                let sx = (x + shift(x, d).round() as i32).clamp(0, self.w - 1);
+                let seen = above[(sy * self.w + sx) as usize];
+                self.px[(y * self.w + x) as usize] = mix(scale(seen, dim), tint, amount);
+            }
+        }
+    }
+
+    /// A conifer: tiers of branches that widen downwards, with snow on their ledges if asked.
+    pub fn pine(&mut self, x: f32, foot: f32, tall: f32, size: i32, dark: C, snow: Option<C>) {
+        let k = size as f32;
+        let rows = (tall / k) as i32;
+        let reach = |j: i32| {
+            let u = j as f32 / rows as f32;
+            (u * rows as f32 * 0.31 * lerp(0.50, 1.0, (j % 5) as f32 / 4.0)).round() as i32
+        };
+        for j in 0..rows {
+            let (wide, below) = (reach(j), reach(j + 1));
+            for d in -wide..=wide {
+                let ledge = d.abs() > below || (j % 5 == 3 && d.abs() > below - 2);
+                let col = match snow {
+                    Some(white) if ledge && (d < 0 || rnd((d + j * 31) as i64, 90) > 0.45) => white,
+                    Some(white) if j < 2 => white,
+                    _ if d > wide / 2 => scale(dark, 0.72),
+                    _ if d < -wide / 3 && (d + j) % 3 == 0 => scale(dark, 1.45),
+                    _ => dark,
+                };
+                self.rect(x as i32 + d * size, (foot - tall) as i32 + j * size, size, size, col);
+            }
+        }
+        self.rect(x as i32, foot as i32 - size, size, 3 * size, scale(dark, 0.55));
     }
 
     pub fn into_buf(self, buf: &mut PixBuf) {

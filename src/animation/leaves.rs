@@ -1,242 +1,204 @@
-use super::*;
+//! An ancient shrine tree in autumn. It sheds while you focus, until the branches are bare and
+//! the ground is deep in leaves; on breaks a breeze lifts them back up and a fox comes to sit.
 
-fn trunk_half_w(t: f64, pw: usize) -> isize {
-    // Uniform trunk — very slight taper, mostly cylindrical
-    ((0.11 + t * 0.04) * pw as f64) as isize
-}
+use super::{Cue, PixBuf, kit::*};
 
-fn draw_autumn_cluster(buf: &mut PixBuf, cx: isize, cy: isize, r: isize, seed: u64, pal: usize) {
-    if r <= 0 { return; }
-    let palettes: &[[Color; 3]] = &[
-        [Color::Rgb(180, 48, 8),  Color::Rgb(200, 70, 12),  Color::Rgb(155, 35, 5) ],
-        [Color::Rgb(195, 120, 0), Color::Rgb(215, 148, 8),  Color::Rgb(170, 98,  0)],
-        [Color::Rgb(162, 72, 15), Color::Rgb(185, 92,  20), Color::Rgb(140, 55, 10)],
-    ];
-    let cols = &palettes[pal % palettes.len()];
-    for dy in -r..=r {
-        for dx in -(r * 3/2)..=(r * 3/2) {
-            let ex = dx * 2 / 3;
-            if ex * ex + dy * dy <= r * r {
-                let v = hash(cx.unsigned_abs() as u64 * 7 + cy.unsigned_abs() as u64 * 13
-                          + dx.unsigned_abs() as u64 * 3 + dy.unsigned_abs() as u64 + seed);
-                if v % 8 > 1 { set_px(buf, cx + dx, cy + dy, cols[(v % 3) as usize]); }
+const FOX: [&str; 13] = [
+    "..........o..o..", "..........oo.oo.", "..........ooooo.", "..........oeoeo.", ".........ooowww.", ".........oowwwn.", "o.......oooww...",
+    "oo.....ooooow...", "ooo...oooooow...", "ooo..ooooooww...", "wooo.ooooooww...", ".wwooooooooo....", "...wwokk.okk....",
+];
+const LANTERN: [&str; 13] = ["....s....", "...sss...", ".sssssss.", "sssssssss", "..sSSSs..", "..sllls..", "..sllls..", "..sSSSs..", ".sssssss.", "...sss...", "...sss...", "...sss...", ".sssssss."];
+
+const REDS: [u32; 5] = [0xE8502C, 0xF07C2E, 0xF6A834, 0xC8382E, 0xFFCB52];
+
+pub(super) fn fill_leaves(buf: &mut PixBuf, pw: usize, ph: usize, cue: &Cue) {
+    let mut cv = Canvas::new(pw, ph);
+    let (w, h) = (pw as f32, ph as f32);
+    let t = cue.tick as f32 * 0.1;
+    let size = unit(ph);
+    let k = size as f32;
+    let shed = journey(cue);
+    let ground = h * 0.80;
+    let cx = w * 0.50;
+    let gust = 0.6 + 0.8 * wander(t * 0.16, 1);
+
+    // Morning mist with the sun behind it
+    let sun = (w * 0.24, h * 0.20);
+    cv.fill(|px, py| {
+        let (x, y) = (px as f32, py as f32);
+        let v = band(y / ground, 10.0, px / size, py / size);
+        let col = ramp(&[c(0x6A4A62), c(0xA8645E), c(0xDC9460), c(0xF6C47E)], v);
+        let d = ((x - sun.0).powi(2) + (y - sun.1).powi(2)).sqrt() / k;
+        mix(col, c(0xFFE9B0), band((1.0 - d / 60.0).max(0.0).powi(2) * 0.85, 7.0, px / size, py / size))
+    });
+    cv.disc(sun.0, sun.1, 7.0 * k, 7.0 * k, c(0xFFF8DC));
+
+    // Trees fading into the mist, three rows deep
+    for row in 0..3i64 {
+        let near = row as f32 / 2.0;
+        let haze = |col: C| mix(col, [c(0xE2A870), c(0xC8845C), c(0x9A5A4C)][row as usize], lerp(0.74, 0.38, near));
+        let foot = ground - k * lerp(7.0, 1.0, near);
+        for i in 0..(w / k / lerp(13.0, 23.0, near)) as i64 + 2 {
+            let id = i + row * 100;
+            let x = (i as f32 + rnd(id, 2) * 0.7 - 0.3) * lerp(13.0, 23.0, near) * k;
+            let wide = lerp(1.0, 3.0, near) * k;
+            cv.rect((x - wide * 0.5) as i32, 0, wide as i32 + size - 1, foot as i32, haze(c(0x4A2C2E)));
+            cv.rect((x - wide * 0.5) as i32, 0, size, foot as i32, haze(c(0x7A4A3C)));
+            for n in 0..5i64 {
+                let (bx, by) = (x + (rnd(id * 9 + n, 3) - 0.5) * 21.0 * k, h * lerp(0.04, lerp(0.34, 0.26, near), rnd(id * 9 + n, 4)));
+                tuft(&mut cv, bx, by, k * lerp(4.5, 8.0, rnd(id * 9 + n, 5)), size, id * 9 + n, 1.0 - shed * 0.55, t, gust, &haze);
             }
         }
     }
+    // Slanting light
+    for py in 0..ground as i32 { for px in 0..cv.w {
+        let a = (px as f32 - sun.0) / (py as f32 + 34.0 * k) * 9.0;
+        let ray = noise(a + t * 0.03, 2.0, 8);
+        if ray > 0.60 && px as f32 > sun.0 - 20.0 * k { cv.blend(px, py, c(0xFFE6A8), 0.17 * (1.0 - py as f32 / ground * 0.55)); }
+    } }
+
+    // Forest floor, with the fallen leaves piling up
+    let mound = |x: f32| ground - k * (1.5 * (x / w * 9.0).sin() + shed * (2.5 + 3.5 * noise(x / k / 12.0, 0.0, 10)) + 3.0 * shed * (1.0 - ((x - cx) / (34.0 * k)).powi(2)).max(0.0));
+    for px in 0..cv.w {
+        let y0 = mound(px as f32);
+        for py in y0 as i32..cv.h {
+            let d = (py as f32 - y0) / k;
+            let (ax, ay) = (px / size, py / size);
+            let id = (ax / 2) as i64 + ay as i64 * 811;
+            let moss = mix(c(0x5E6A34), c(0x2E3A28), (d / 15.0).min(1.0));
+            let mut col = scale(moss, 0.86 + 0.28 * rnd(id, 11));
+            if rnd(id, 12) < 0.10 + 0.86 * shed * (1.0 - d * 0.018) { col = scale(c(REDS[(rnd(id, 13) * 5.0) as usize % 5]), lerp(1.0, 0.48, (d / 17.0).min(1.0)) * (0.80 + 0.3 * rnd(id, 14))); }
+            cv.set(px, py, col);
+        }
+    }
+    for fx in [0.17, 0.83] {
+        let x = w * fx;
+        let y = (mound(x) - 11.5 * k) as i32;
+        cv.sprite((x - 4.5 * k) as i32, y, size, false, &LANTERN, |ch| Some(match ch { 's' => c(0x8E8478), 'S' => c(0x5E584E), 'l' => c(0xFFD070), _ => return None }));
+        cv.glow(x, y as f32 + 6.0 * k, 13.0 * k, c(0xFFA848), 0.26 + 0.06 * wander(t * 2.0, 15));
+    }
+
+    great_tree(&mut cv, cx, &mound, h, k, size, t, shed, gust);
+
+    // Leaves in the air: falling while you work, spiralling back up on a break
+    let many = (w * h / (200.0 * k * k)) as i64;
+    for i in 0..many {
+        let speed = lerp(4.0, 9.0, rnd(i, 60));
+        let run = t * speed + rnd(i, 61) * 300.0;
+        let span = h / k + 8.0;
+        let n = (run / span) as i64;
+        let fall = run % span;
+        let y = if cue.resting { h / k - fall } else { fall - 4.0 };
+        let sway = (t * lerp(0.8, 1.7, rnd(i, 62)) + i as f32).sin();
+        let x = (rnd(i + n * 331, 63) * (w / k + 30.0) + sway * 5.0 + gust * fall * 0.18).rem_euclid(w / k + 12.0) - 6.0;
+        let (px, py) = ((x * k) as i32, (y * k) as i32);
+        if py as f32 > mound(px as f32) + 3.0 * k { continue; }
+        let col = c(REDS[(i % 5) as usize]);
+        // Leaves turn over as they go: flat, edge-on, flat the other way
+        match ((t * 2.2 + i as f32 * 0.7) as i64) % 4 {
+            0 => { cv.rect(px, py, 2 * size, size, col); cv.rect(px + size, py - size, size, size, scale(col, 1.2)); }
+            1 => cv.rect(px, py, size, 2 * size, scale(col, 0.75)),
+            2 => { cv.rect(px, py, 2 * size, size, scale(col, 1.15)); cv.rect(px, py + size, size, size, col); }
+            _ => cv.rect(px, py, 2 * size, size, scale(col, 0.85)),
+        }
+    }
+    if cue.resting {
+        let x = w * 0.29;
+        let y = (mound(x + 6.0 * k) - 11.0 * k) as i32;
+        let blink = wander(t * 0.7, 64) > 0.85;
+        cv.sprite(x as i32, y, size, false, &FOX, |ch| Some(match ch { 'o' => c(0xE8722A), 'w' => c(0xFFF0DC), 'e' if !blink => c(0x1A1014), 'e' => c(0xB85420), 'n' | 'k' => c(0x2A1820), _ => return None }));
+        let wag = (t * 1.6).sin() > 0.55;
+        if wag { cv.rect(x as i32 - size, y + 5 * size, 2 * size, 2 * size, c(0xE8722A)); }
+    }
+    cv.into_buf(buf);
 }
 
-fn draw_autumn_tree_b(buf: &mut PixBuf, ph: usize, tx: isize, base_y: usize, scale: f64, seed: u64, pal: usize) {
-    let trk   = Color::Rgb(32, 18, 7);
-    let trk_d = Color::Rgb(20, 10, 3);
-    let th    = (scale * ph as f64 * 0.115).max(5.0) as isize;
-    let tw    = (scale * 0.75).max(1.0) as isize;
-    let bl    = (scale * ph as f64 * 0.09).max(4.0) as isize;
-    for dy in 0..th {
-        let jit = ((hash(seed + dy as u64 * 7) % 3) as isize - 1) / 2;
-        let w   = (tw as f64 * (1.0 - dy as f64 / th as f64 * 0.15)).max(1.0) as isize;
-        for dx in -w..=w {
-            set_px(buf, tx + dx + jit, base_y as isize - dy,
-                   if dx.abs() == w { trk_d } else { trk });
-        }
-    }
-    let f1 = base_y as isize - th * 62 / 100;
-    let f2 = base_y as isize - th;
-    let brs: &[(isize,isize,isize,isize,u64,bool)] = &[
-        (f1, -bl,        -(bl*6/10), bl,       100, true),
-        (f1,  bl*9/10,   -(bl*6/10), bl*9/10,  200, true),
-        (f2, -(bl*7/10), -bl,        bl*7/10,  300, false),
-        (f2,  bl*4/5,    -bl,        bl*4/5,   400, false),
-        (f2,  0,         -(bl/2),    bl/2,     500, false),
-    ];
-    for &(by, edx, edy, bln, so, has_sub) in brs {
-        if bln == 0 { continue; }
-        for i in 0..bln {
-            let px = tx + edx * i / bln;
-            let py = by + edy * i / bln;
-            let bw = if i < bln / 4 { 1isize } else { 0 };
-            for w in -bw..=bw {
-                set_px(buf, px + w, py, if bw > 0 && w.abs() == bw { trk_d } else { trk });
-            }
-        }
-        let cr = (bln * 11 / 20).max(3);
-        draw_autumn_cluster(buf, tx + edx, by + edy, cr, seed + so, pal);
-        if !has_sub { continue; }
-        let mx = tx + edx / 2; let my = by + edy / 2; let sl = bln * 11 / 20;
-        if sl < 2 { continue; }
-        for &sd in &[-1isize, 1] {
-            for i in 0..sl {
-                set_px(buf, mx + sd * bl / 4 * i / sl, my - bl * 2 / 5 * i / sl, trk_d);
-            }
-            let scr = (sl * 2 / 5).max(2);
-            draw_autumn_cluster(buf, mx + sd * bl / 4, my - bl * 2 / 5, scr, seed + so + 600, pal);
-        }
-    }
+/// A clump of leaves with a lit top and a ragged edge; `full` thins it out.
+#[allow(clippy::too_many_arguments)]
+fn tuft(cv: &mut Canvas, x: f32, y: f32, r: f32, size: i32, id: i64, full: f32, t: f32, gust: f32, shade: &dyn Fn(C) -> C) {
+    let k = size as f32;
+    let hue = c(REDS[(rnd(id, 20) * 5.0) as usize % 5]);
+    let (n, sway) = ((r / k * 1.4) as i32, (gust * (t * 1.3 + id as f32).sin() * 0.8).round() as i32);
+    for j in -n..=n { for i in -n..=n {
+        let (u, v) = (i as f32 * k / r / 1.35, j as f32 * k / r);
+        let d = (u * u + v * v).sqrt();
+        let cell = i as i64 + j as i64 * 97 + id * 3001;
+        let ragged = d + 0.34 * (rnd(cell, 21) - 0.5);
+        if ragged > 0.95 || rnd(cell, 22) > full * 1.06 { continue; }
+        let light = -0.55 * v - 0.30 * u + 0.45 * (rnd(cell, 23) - 0.5);
+        let col = if light > 0.34 { mix(hue, c(0xFFE890), 0.42) } else if light > 0.0 { hue } else if light > -0.34 { scale(hue, 0.76) } else { scale(hue, 0.54) };
+        let drift = if j < 0 { sway } else { 0 };
+        cv.rect(x as i32 + (i + drift) * size, y as i32 + j * size, size, size, shade(col));
+    } }
 }
 
-fn draw_background_trees(buf: &mut PixBuf, pw: usize, ph: usize) {
-    let ground_y = ph * 85 / 100;
-
-    // (x_frac, size_frac, palette)
-    let trees: &[(f64, f64, usize)] = &[
-        (0.07, 0.52, 0),
-        (0.17, 0.44, 1),
-        (0.27, 0.62, 2),
-        (0.73, 0.48, 2),
-        (0.83, 0.58, 1),
-        (0.93, 0.40, 0),
-    ];
-
-    for (i, &(xf, sf, pal)) in trees.iter().enumerate() {
-        let tx    = (xf * pw as f64) as isize;
-        let scale = sf / 0.115;
-        draw_autumn_tree_b(buf, ph, tx, ground_y, scale, (i as u64 + 1) * 20000, pal);
-    }
-}
-
-fn draw_moss(buf: &mut PixBuf, pw: usize, ph: usize) {
-    let ground_y = ph * 85 / 100;
-    let cx       = pw as isize / 2;
-    let moss_dk  = Color::Rgb(20, 42, 16);
-    let moss_mid = Color::Rgb(30, 58, 23);
-    let moss_lt  = Color::Rgb(42, 75, 32);
-
-    for py in ground_y..ph {
-        let t      = py as f64 / ph as f64;
-        let hw     = trunk_half_w(t, pw) as f64;
-        for ppx in 0..pw {
-            let dist   = (ppx as isize - cx).abs() as f64;
-            let beyond = dist - hw;
-            if beyond > 0.0 && beyond < pw as f64 * 0.28 {
-                let proximity = 1.0 - (beyond / (pw as f64 * 0.28)).min(1.0);
-                let v = hash((ppx as u64 * 7).wrapping_add(py as u64 * 11).wrapping_add(888));
-                if ((v % 10) as f64) < 2.5 + proximity * 5.5 {
-                    buf[py][ppx] = Some(match v % 3 {
-                        0 => moss_dk,
-                        1 => moss_mid,
-                        _ => moss_lt,
-                    });
-                }
-            }
+#[allow(clippy::too_many_arguments)]
+fn great_tree(cv: &mut Canvas, cx: f32, mound: &impl Fn(f32) -> f32, h: f32, k: f32, size: i32, t: f32, shed: f32, gust: f32) {
+    let foot = mound(cx) + 2.0 * k;
+    // Trunk: half-width in units at a given height above the ground
+    let girth = |up: f32| 10.5 + 13.0 * (-up / 6.0).exp() + 2.0 * (up / 13.0).sin() + (up - 45.0).max(0.0) * 0.16;
+    for py in 0..foot as i32 {
+        let up = (foot - py as f32) / k;
+        let g = girth(up);
+        for i in -(g as i32) - 1..=g as i32 + 1 {
+            let u = i as f32 / g;
+            let ragged = u.abs() + 0.10 * (noise(up / 3.0, if i < 0 { 0.0 } else { 9.0 }, 30) - 0.5);
+            if ragged > 1.0 { continue; }
+            // Bark: long twisting ridges, lit from the left
+            let twist = i as f32 + 2.5 * noise(up / 13.0, i as f32 / 9.0, 31);
+            let ridge = noise(twist / 1.9, up / 12.0, 32);
+            let light = 0.80 - 0.50 * u + (ridge - 0.5) * 0.95;
+            let tone = band(light.clamp(0.0, 1.0), 5.0, i, py / size);
+            let mut col = ramp(&[c(0x1E1018), c(0x3C2226), c(0x5E382E), c(0x84543A), c(0xA87048)], tone);
+            if ragged > 0.90 { col = scale(col, if u < 0.0 { 0.62 } else { 0.50 }); }
+            if up < 15.0 && u < 0.2 && noise(i as f32 / 4.0, up / 5.0, 33) > 0.45 + up * 0.026 { col = mix(col, c(0x8A9A40), 0.62); }
+            cv.rect(cx as i32 + i * size, py, size, 1, col);
         }
     }
-}
+    let knot = (foot - 24.0 * k) as i32;
+    for (dx, dy, wide, col) in [(3, -2, 4, 0x3A2226), (2, -1, 6, 0x2A1820), (2, 0, 6, 0x1C1018), (2, 1, 6, 0x2A1820), (3, 2, 4, 0xB67C50)] { cv.rect(cx as i32 + dx * size, knot + dy * size, wide * size, size, c(col)); }
 
-fn draw_maple_tree(buf: &mut PixBuf, pw: usize, ph: usize, tick: u64) {
-    let cx = pw as isize / 2;
-
-    let very_dark = Color::Rgb(25, 13, 5);
-    let dark      = Color::Rgb(42, 24, 9);
-    let mid       = Color::Rgb(58, 34, 14);
-    let light     = Color::Rgb(74, 46, 20);
-
-    for py in 0..ph {
-        let t     = py as f64 / ph as f64;
-        let hw    = trunk_half_w(t, pw);
-        let lj    = (hash(py as u64 * 7 + 13) % 3) as isize - 1;
-        let rj    = (hash(py as u64 * 11 + 29) % 3) as isize - 1;
-        let left  = cx - hw + lj;
-        let right = cx + hw + rj;
-        for ppx in left..right {
-            let edge_d = (ppx - left).min(right - ppx);
-            let stripe = hash((ppx as u64).wrapping_mul(3).wrapping_add(py as u64 / 4 * 7) + 42) % 10;
-            let c = if edge_d <= 1 { very_dark }
-                    else if stripe == 0 { very_dark }
-                    else if stripe <= 3 { dark }
-                    else if stripe <= 6 { mid }
-                    else { light };
-            set_px(buf, ppx, py as isize, c);
+    // Boughs
+    for (n, (side, up, long, rise)) in [(-1.0f32, 47.0, 48.0, 17.0), (1.0, 49.0, 50.0, 15.0), (-1.0, 57.0, 34.0, 18.0), (1.0, 60.0, 32.0, 18.0)].into_iter().enumerate() {
+        for i in 0..(long as i32) {
+            let u = i as f32 / long;
+            let x = cx + side * (8.0 + i as f32) * k;
+            let y = foot - (up + rise * u.powf(0.7) + 2.0 * (u * 7.0 + n as f32).sin()) * k;
+            let thick = lerp(6.0, 1.0, u.powf(0.7)) as i32;
+            for d in 0..thick.max(1) { cv.rect(x as i32, y as i32 + d * size, size, size, if d == 0 { c(0xB67C50) } else if d < thick / 2 + 1 { c(0x6A3E34) } else { c(0x3A2226) }); }
+            if i % 9 == 5 { for j in 0..6 { cv.rect((x + side * j as f32 * 0.6 * k) as i32, y as i32 - j * size, size, size, c(0x5A3430)); } }
         }
     }
-
-    // Knots
-    for k in 0..3usize {
-        let ky = (ph * (k + 1) / 4) as isize;
-        let kx = cx + [-4isize, 5, -3][k];
-        fill_r(buf, kx - 2, ky - 1, 5, 3, very_dark);
-        set_px(buf, kx, ky, Color::Rgb(15, 8, 3));
-    }
-
-    // Shimenawa
-    let rope_y   = (ph * 30 / 100) as isize;
-    let rope_hw  = trunk_half_w(0.30, pw) + 1;
-    let rope_l   = cx - rope_hw;
-    let rope_r   = cx + rope_hw;
-    let rope_col = Color::Rgb(185, 155, 80);
-    let rope_dk  = Color::Rgb(140, 115, 55);
-    for ppx in rope_l..rope_r {
-        let alt = (ppx % 3 == 0) as isize;
-        set_px(buf, ppx, rope_y + alt,     rope_col);
-        set_px(buf, ppx, rope_y + 2 + alt, rope_dk);
-    }
-
-    // Shide
-    let shide_col = Color::Rgb(235, 230, 218);
-    let shide_dk  = Color::Rgb(195, 190, 178);
-    let shide_h   = (ph / 10).max(5);
-    for i in 0..7usize {
-        let sx     = rope_l + (rope_r - rope_l) * i as isize / 6;
-        let sway   = ((tick as f64 * 0.015 + i as f64 * 1.1).sin() * 1.2) as isize;
-        let base_x = sx + sway;
-        for dy in 0..shide_h as isize {
-            let ox = if (dy * 3 / shide_h as isize) % 2 == 0 { 0isize } else { 1 };
-            let c  = if dy % 2 == 0 { shide_col } else { shide_dk };
-            set_px(buf, base_x + ox,     rope_y + 4 + dy, c);
-            set_px(buf, base_x + ox + 1, rope_y + 4 + dy, c);
+    // Sacred rope with paper streamers
+    let rope = foot - 33.0 * k;
+    let g = girth(33.0) as i32 + 1;
+    for i in -g..=g {
+        let sag = 2.2 * (1.0 - (i as f32 / g as f32).powi(2));
+        for d in 0..4 {
+            let strand = (i + d).rem_euclid(4);
+            let col = [c(0xF6DC98), c(0xE0B868), c(0xB88A44), c(0xE0B868)][strand as usize];
+            cv.rect(cx as i32 + i * size, (rope + sag * k) as i32 + d * size, size, size, if d == 3 { scale(col, 0.72) } else { col });
         }
     }
-}
-
-pub(super) fn fill_leaves(buf: &mut PixBuf, pw: usize, ph: usize, tick: u64) {
-    let ground_y = ph * 85 / 100;
-    for py in 0..ph {
-        for ppx in 0..pw {
-            buf[py][ppx] = Some(if py < ground_y {
-                let f = py as f64 / ground_y as f64;
-                Color::Rgb((35.0 + f*12.0) as u8, (28.0 + f*10.0) as u8, (20.0 + f*6.0) as u8)
-            } else {
-                let f = (py - ground_y) as f64 / (ph - ground_y) as f64;
-                Color::Rgb((45.0 + f*15.0) as u8, (30.0 + f*10.0) as u8, (15.0 + f*5.0) as u8)
-            });
+    for n in -2..=2i32 {
+        let x = cx as i32 + (n * 5) * size;
+        let y = (rope + (6.0 - 0.35 * (n * n) as f32) * k) as i32;
+        let sway = (gust * (t * 1.5 + n as f32 * 0.8).sin() * 1.4).round() as i32;
+        for (j, dx) in [0, 0, 1, 1, 0, 0, 1, 1].into_iter().enumerate() {
+            let swing = sway * j as i32 / 5;
+            cv.rect(x + (dx + swing - 1) * size, y + j as i32 * size, 2 * size, size, if dx == 0 { c(0xFFFDF4) } else { c(0xD8D0D4) });
         }
     }
-    draw_background_trees(buf, pw, ph);
-    draw_moss(buf, pw, ph);
-    draw_maple_tree(buf, pw, ph, tick);
-
-    let leaf_colors = [
-        Color::Rgb(210, 65, 10), Color::Rgb(195, 130, 0),
-        Color::Rgb(170, 75, 20), Color::Rgb(145, 95, 30), Color::Rgb(220, 160, 0),
-    ];
-    // Falling leaves — full height, no ground_y cap
-    let n_leaves = (pw * ph / 40).max(12).min(80);
-    for i in 0..n_leaves {
-        let h1 = hash(i as u64 + 1);
-        let h2 = hash(i as u64 + 1000);
-        let x_base = (h1 % pw as u64) as usize;
-        let y_start = (h2 % ph as u64) as usize;
-        let speed = 1 + (h1 >> 20) % 2;
-        let sway_a = 3.0 + (h2 >> 10 & 0xf) as f64 * 0.3;
-        let sway_f = 0.04 + (h1 >> 15 & 0x7) as f64 * 0.005;
-        let phase_s = (h2 >> 8 & 0x3f) as f64;
-        let x = (x_base as f64 + (tick as f64 * sway_f + phase_s).sin() * sway_a) as isize;
-        let y = ((y_start + tick as usize * speed as usize) % ph) as isize;
-        let col = leaf_colors[(h1 as usize) % leaf_colors.len()];
-        for dy in 0..2isize {
-            for dx in 0..2isize {
-                set_px(buf, x + dx, y + dy, col);
-            }
-        }
-    }
-
-    // Scattered leaves on floor — static positions, slightly faded
-    let n_floor = (pw * (ph - ground_y) / 8).max(6).min(40);
-    for i in 0..n_floor {
-        let h = hash(i as u64 * 3 + 7777);
-        let fx = (h % pw as u64) as isize;
-        let fy = (ground_y + (h >> 10) as usize % (ph - ground_y)) as isize;
-        let col = leaf_colors[(h as usize) % leaf_colors.len()];
-        // Single pixel leaves on floor — no alpha fade needed, moss/ground visible around them
-        set_px(buf, fx, fy, col);
-        if (h >> 20) % 3 != 0 { set_px(buf, fx + 1, fy, col); }
+    // Crown. Clumps empty out one after another as the session goes on.
+    let plain = |col: C| col;
+    let total = 44i64;
+    for i in 0..total {
+        let side = if i % 2 == 0 { -1.0 } else { 1.0 };
+        let out = rnd(i, 40);
+        let x = cx + side * (4.0 + out * 56.0) * k;
+        let y = h * (0.02 + 0.20 * rnd(i, 41)) + k * (1.0 - out) * 2.0;
+        let turn = rnd(i, 42) * 0.65;
+        let full = 1.0 - ease(turn, turn + 0.35, shed) * 0.97;
+        tuft(cv, x, y, k * lerp(6.0, 10.5, rnd(i, 43)), size, i + 5000, full, t, gust, &plain);
     }
 }

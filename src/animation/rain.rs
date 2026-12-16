@@ -1,281 +1,244 @@
-use super::*;
+//! A crooked old street in the rain. Windows light up one by one as you work; on breaks the
+//! clouds part, the moon comes out, and so does the neighbourhood cat.
 
-fn draw_mountains_and_buildings(buf: &mut PixBuf, pw: usize, ph: usize) {
-    let ground_y = ph * 88 / 100;
-    let sky_col = |py: usize| {
-        let frac = py as f64 / ground_y as f64;
-        Color::Rgb((8.0 + frac * 6.0) as u8, (12.0 + frac * 8.0) as u8, (22.0 + frac * 12.0) as u8)
-    };
+use super::{Cue, PixBuf, kit::*};
 
-    // Mountains
-    let m_base = ph * 72 / 100;
-    for ppx in 0..pw {
-        let xf = ppx as f64 / pw as f64;
-        let r1 = ((xf * std::f64::consts::PI * 2.8).sin() * 0.5 + 0.5) * ph as f64 * 0.28;
-        let r2 = ((xf * std::f64::consts::PI * 1.5 + 1.0).sin() * 0.5 + 0.5) * ph as f64 * 0.14;
-        let ridge = (r1 + r2) as usize;
-        let top = m_base.saturating_sub(ridge);
-        for py in top..m_base.min(ground_y) {
-            let d = (py - top) as f64 / ridge.max(1) as f64;
-            buf[py][ppx] = Some(Color::Rgb(
-                (38.0 + d * 12.0) as u8,
-                (45.0 + d * 14.0) as u8,
-                (72.0 + d * 20.0) as u8,
-            ));
-        }
+const WALKER: [&str; 17] = [
+    ".....u.....", "...uuuuu...", "..uuuUuuu..", ".uuuuUuuuu.", "uuUuuUuuUuu", ".....k.....", "....hhk....", "....hhk....", "...ccck....",
+    "..cccckk...", "..ccccc....", "..ccccc....", "..ccccc....", "..ccccc....", "..ccccc....", "...b.b.....", "..bb.bb....",
+];
+
+pub(super) fn fill_rain(buf: &mut PixBuf, pw: usize, ph: usize, cue: &Cue) {
+    let mut cv = Canvas::new(pw, ph);
+    let (w, h) = (pw as f32, ph as f32);
+    let t = cue.tick as f32 * 0.1;
+    let size = unit(ph);
+    let k = size as f32;
+    let street = h * 0.78;
+    let evening = journey(cue);
+    // Rain holds through focus and stops soon after a break begins
+    let wet = if cue.resting { 1.0 - ease(0.02, 0.16, cue.progress) + ease(0.94, 1.0, cue.progress) } else { 1.0 };
+    let clear = 1.0 - wet;
+    let storm = t % 53.0;
+    let flash = if wet > 0.9 && ((30.0..30.2).contains(&storm) || (30.5..30.9).contains(&storm)) { 1.0 } else { 0.0 };
+
+    cv.fill(|px, py| {
+        let v = band(py as f32 / street, 9.0, px / size, py / size);
+        let mut col = ramp(&[c(0x141A34), c(0x242C50), c(0x3E4066), c(0x5A4C6E)], v);
+        let id = px as i64 + py as i64 * 4099;
+        if rnd(id, 1) > 0.990 { col = mix(col, c(0xFFFFFF), clear * (0.3 + 0.5 * wander(t * 0.8, id as u64 % 71 + 300))); }
+        // Cloud: heavy while it rains, torn open afterwards
+        let x = px as f32 / k + t * 0.9;
+        let puff = rough(x / 30.0, py as f32 / k / 9.0, 4);
+        let cut = lerp(0.30, 0.66, clear);
+        if puff > cut { col = mix(col, if rough(x / 30.0, (py as f32 / k + 2.0) / 9.0, 4) < cut { c(0x6A6C94) } else { c(0x333A60) }, 0.75 - 0.3 * clear); }
+        mix(col, c(0xC8D4FF), flash * 0.55)
+    });
+    if clear > 0.0 {
+        let (mx, my) = (w * 0.62, h * 0.11);
+        cv.glow(mx, my, 22.0 * k, c(0xB8C4FF), 0.34 * clear);
+        for py in (my - 7.0 * k) as i32..=(my + 7.0 * k) as i32 { for px in (mx - 7.0 * k) as i32..=(mx + 7.0 * k) as i32 {
+            let d = ((px as f32 - mx).powi(2) + (py as f32 - my).powi(2)).sqrt() / k;
+            let bite = ((px as f32 - mx + 3.0 * k).powi(2) + (py as f32 - my + 1.5 * k).powi(2)).sqrt() / k;
+            if d < 6.0 && bite > 5.0 { cv.blend(px, py, c(0xFFF6D8), clear); }
+        } }
+    }
+    // Rooftops further off
+    let mut x = -5 * size;
+    let mut i = 0i64;
+    while x < cv.w {
+        let wide = 8 + (rnd(i, 10) * 9.0) as i32;
+        let top = street as i32 - (36.0 + 17.0 * rnd(i, 11)) as i32 * size;
+        for j in 0..wide / 2 + 1 { cv.rect(x + j * size, top - j * size, (wide - 2 * j) * size, size, c(0x2A2E50)); }
+        cv.rect(x, top, wide * size, street as i32 - top, c(0x2A2E50));
+        if rnd(i, 12) < 0.2 + 0.6 * evening { cv.rect(x + (wide / 2) * size, top + 3 * size, size, 2 * size, c(0xD89A50)); }
+        x += (wide - 1) * size;
+        i += 1;
     }
 
-    let win     = Color::Rgb(210, 175, 85);
-    let win_dim = Color::Rgb(125, 103, 42);
-    let beam    = Color::Rgb(48,  32,  16);   // dark oak
-    let mortar  = Color::Rgb(88,  82,  74);   // stone mortar
-    let spire_c = (82u8, 77u8, 70u8);   // dark old stone
-    let plant   = Color::Rgb(42,  95,  35);
-    let pot     = Color::Rgb(140, 72,  32);
+    // Street lamps first, so their light can fall on the walls
+    let lamps: Vec<f32> = (0..(w / (62.0 * k)).round().max(1.0) as i32).map(|n| (n as f32 * 62.0 + 33.0) * k).collect();
+    let warmth = |x: f32, y: f32| lamps.iter().map(|l| 1.0 / (1.0 + ((x - l).powi(2) + (y - street + 27.0 * k).powi(2)) / (150.0 * k * k))).sum::<f32>();
+    let mut x = -6 * size;
+    let mut i = 0i64;
+    while x < cv.w {
+        let wide = 25 + (rnd(i, 20) * 12.0) as i32;
+        house(&mut cv, i, x, wide, street as i32, size, t, evening, wet, &warmth);
+        x += wide * size;
+        i += 1;
+    }
+    for &lx in &lamps {
+        let (x, y) = (lx as i32, street as i32);
+        cv.rect(x, y - 24 * size, size, 25 * size, c(0x14162A));
+        cv.rect(x - size, y - 3 * size, 3 * size, 4 * size, c(0x14162A));
+        cv.rect(x - size, y - 25 * size, 3 * size, size, c(0x14162A));
+        cv.rect(x - size, y - 29 * size, 3 * size, 4 * size, c(0xFFE6A0));
+        cv.rect(x - 2 * size, y - 30 * size, 5 * size, size, c(0x14162A));
+        cv.rect(x, y - 31 * size, size, size, c(0x14162A));
+        cv.glow(lx + 0.5 * k, street - 27.0 * k, 24.0 * k, c(0xFFB048), 0.40);
+    }
+    cv.rect(0, street as i32, cv.w, 2 * size, c(0x4A4C6C));
 
-    // (x_frac, w_frac, h_frac, style)  0=tower, 1=hall, 2=spire
-    let bldgs: &[(f64, f64, f64, u8)] = &[
-        (0.00, 0.07, 0.40, 0),
-        (0.06, 0.13, 0.26, 1),
-        (0.17, 0.06, 0.55, 2),
-        (0.22, 0.14, 0.30, 1),
-        (0.35, 0.07, 0.46, 0),
-        (0.41, 0.16, 0.23, 1),
-        (0.57, 0.06, 0.44, 2),
-        (0.62, 0.11, 0.32, 1),
-        (0.72, 0.07, 0.48, 0),
-        (0.78, 0.13, 0.27, 1),
-        (0.90, 0.10, 0.42, 0),
-    ];
+    // Wet cobbles: the street mirrored in broken rows
+    let ground = street as i32 + 2 * size;
+    cv.reflect(ground, 1.9, 0.80, c(0x1C2040), 0.22, |x, d| {
+        let (ax, ay) = (x / size, d / size);
+        k * ((ay as f32 * 1.3 + t * 2.0).sin() * (0.4 + ay as f32 * 0.05) * (0.3 + 0.7 * wet) + (rnd((ax / 5) as i64 + (ay / 2) as i64 * 601, 30) - 0.5) * 2.0)
+    });
+    for py in ground..cv.h { for px in 0..cv.w {
+        let d = (py - ground) as f32 / k;
+        let row = (d / 2.5).floor();
+        let u = ((px as f32 - w * 0.5) / k / (5.0 + d * 0.25) + if row as i32 % 2 == 0 { 0.5 } else { 0.0 } + 100.0).fract();
+        if (d / 2.5).fract() < 0.30 || u < 0.10 { cv.blend(px, py, c(0x10132A), 0.34); }
+    } }
+    walker(&mut cv, w, street, k, size, t, wet);
+    if cue.resting && clear > 0.5 { cat(&mut cv, w, street, size, t); }
 
-    let b_base = ph * 78 / 100;
-    for &(xf, wf, hf, style) in bldgs {
-        let bx = (xf * pw as f64) as isize;
-        let bw = ((wf * pw as f64) as usize).max(3);
-        let bh = ((hf * ph as f64) as usize).max(4);
-        let by = b_base.saturating_sub(bh) as isize;
-
-        // Draw walls from building top all the way to ground
-        let wall_bottom = ground_y.min(ph);
-        match style {
-            0 => {
-                // Tower — light stone with coursed masonry
-                for py in (by as usize)..wall_bottom {
-                    for ppx in (bx as usize)..(bx as usize + bw).min(pw) {
-                        let v   = hash(ppx as u64 * 3 + py as u64 * 7 + 101);
-                        let row = py.wrapping_sub(by as usize);
-                        let is_mortar = row % 3 == 0 || ppx % 4 == (if (row / 3) % 2 == 0 { 0 } else { 2 });
-                        buf[py][ppx] = Some(if is_mortar {
-                            mortar
-                        } else {
-                            Color::Rgb(
-                                158u8.saturating_add((v % 18) as u8),
-                                150u8.saturating_add(((v >> 4) % 14) as u8),
-                                136u8.saturating_add(((v >> 8) % 11) as u8),
-                            )
-                        });
-                    }
-                }
-                // Battlements
-                let merlon_w = (bw / 4).max(1);
-                let crenel_h = (bh / 5).max(1);
-                let mut toggle = true;
-                let mut cx = bx;
-                while cx < bx + bw as isize {
-                    let seg_end = (cx + merlon_w as isize).min(bx + bw as isize);
-                    if !toggle {
-                        for py in (by - crenel_h as isize)..by {
-                            for ppx in cx..seg_end {
-                                if py >= 0 && ppx >= 0 && (ppx as usize) < pw && (py as usize) < ph {
-                                    buf[py as usize][ppx as usize] = Some(sky_col(py as usize));
-                                }
-                            }
-                        }
-                    }
-                    toggle = !toggle;
-                    cx = seg_end;
-                }
-                if bw >= 4 && bh >= 6 {
-                    let wx = bx + bw as isize / 2;
-                    let wy = by + bh as isize / 3;
-                    set_px(buf, wx, wy,     win);
-                    set_px(buf, wx, wy + 1, win_dim);
-                }
-            }
-            2 => {
-                // Spire — dark old stone tower with needle
-                for py in (by as usize)..wall_bottom {
-                    for ppx in (bx as usize)..(bx as usize + bw).min(pw) {
-                        let v = hash(ppx as u64 * 5 + py as u64 * 11 + 303);
-                        buf[py][ppx] = Some(Color::Rgb(
-                            spire_c.0.saturating_add((v % 10) as u8),
-                            spire_c.1.saturating_add(((v >> 4) % 8) as u8),
-                            spire_c.2.saturating_add(((v >> 8) % 7) as u8),
-                        ));
-                    }
-                }
-                let spire_h = (bh * 3 / 4) as isize;
-                let half_bw = (bw as isize / 2).max(1);
-                let cx = bx + bw as isize / 2;
-                for dy in 0..spire_h {
-                    let hw = (half_bw as f64 * (spire_h - dy) as f64 / spire_h as f64 * 0.6) as isize;
-                    for dx in -hw..=hw {
-                        let v = hash((cx + dx).unsigned_abs() as u64 * 7 + (by - spire_h + dy).unsigned_abs() as u64 * 13 + 404);
-                        set_px(buf, cx + dx, by - spire_h + dy, Color::Rgb(
-                            spire_c.0.saturating_add((v % 8) as u8),
-                            spire_c.1.saturating_add(((v >> 4) % 6) as u8),
-                            spire_c.2.saturating_add(((v >> 8) % 5) as u8),
-                        ));
-                    }
-                }
-                if bw >= 3 && bh >= 8 {
-                    set_px(buf, bx + bw as isize / 2, by + bh as isize * 2 / 5, win);
-                }
-            }
-            _ => {
-                // Hall — half-timbered: cream plaster + dark oak beams
-                // Per-building colour variation seeded from position
-                let bseed = hash(bx.unsigned_abs() as u64 * 31 + 999);
-                let br_off = (bseed % 30) as u8;
-                let bg_off = ((bseed >> 4) % 22) as u8;
-                let bb_off = ((bseed >> 8) % 18) as u8;
-                for py in (by as usize)..wall_bottom {
-                    for ppx in (bx as usize)..(bx as usize + bw).min(pw) {
-                        let v = hash(ppx as u64 * 5 + py as u64 * 9 + 202);
-                        buf[py][ppx] = Some(Color::Rgb(
-                            (175u8.saturating_add(br_off)).saturating_add((v % 12) as u8),
-                            (165u8.saturating_add(bg_off)).saturating_add(((v >> 4) % 10) as u8),
-                            (148u8.saturating_add(bb_off)).saturating_add(((v >> 8) % 8) as u8),
-                        ));
-                    }
-                }
-                // Vertical studs: corners + thirds
-                for &dx in &[0isize, bw as isize / 3, bw as isize * 2 / 3, bw as isize - 1] {
-                    for py in (by as usize)..wall_bottom {
-                        set_px(buf, bx + dx, py as isize, beam);
-                    }
-                }
-                // Horizontal rails: top, thirds
-                for &dy in &[0isize, bh as isize / 3, bh as isize * 2 / 3] {
-                    for ppx in (bx as usize)..(bx as usize + bw).min(pw) {
-                        set_px(buf, ppx as isize, by + dy, beam);
-                    }
-                }
-                // Pitched roof — wide at building top, peak at top
-                let roof_h = (bh / 3).max(2) as isize;
-                let cx_r = bx + bw as isize / 2;
-                for dy in 0..roof_h {
-                    let hw = (bw as f64 * 0.5 * (roof_h - dy) as f64 / roof_h as f64) as isize;
-                    for dx in -hw..=hw {
-                        let v = hash((cx_r + dx).unsigned_abs() as u64 * 3 + (by - dy).unsigned_abs() as u64 * 7 + 505);
-                        let edge = dx.abs() == hw;
-                        set_px(buf, cx_r + dx, by - dy, if edge {
-                            beam
-                        } else {
-                            Color::Rgb(
-                                62u8.saturating_add((v % 12) as u8),
-                                45u8.saturating_add(((v >> 4) % 9) as u8),
-                                30u8.saturating_add(((v >> 8) % 7) as u8),
-                            )
-                        });
-                    }
-                }
-                // Ridge beam at peak
-                set_px(buf, cx_r, by - roof_h, beam);
-                // Windows + plant pots
-                if bw >= 5 && bh >= 5 {
-                    let wy   = by + bh as isize / 3 + 1;
-                    let step = (bw / 3).max(2) as isize;
-                    let mut wx = bx + step / 2;
-                    let mut pot_toggle = false;
-                    while wx < bx + bw as isize - 1 {
-                        set_px(buf, wx, wy,     win);
-                        set_px(buf, wx, wy + 1, win_dim);
-                        if pot_toggle {
-                            set_px(buf, wx, wy - 1, plant);
-                            set_px(buf, wx, wy + 2, pot);
-                        }
-                        pot_toggle = !pot_toggle;
-                        wx += step;
-                    }
-                }
-            }
+    if wet > 0.0 {
+        for i in 0..(w * 0.14 / k * wet) as i64 {
+            let life = t * 2.2 + rnd(i, 41) * 5.0;
+            let (n, u) = (life as i64, life.fract());
+            let (x, y) = ((rnd(i + n * 211, 42) * w) as i32, street as i32 + (2.0 * k + rnd(i + n * 211, 43) * (h - street - 2.0 * k)) as i32);
+            let r = (u * 3.0) as i32 + 1;
+            for d in [-r, r] { cv.blend(x + d * size, y, c(0xC0D0F4), 0.6 * (1.0 - u)); }
+            if u < 0.35 { cv.blend(x, y - size, c(0xE0EAFF), 0.7); }
         }
-
-        // Door — all building styles, centered at base
-        let door_w = (bw / 4).max(2);
-        let door_h = (bh / 4).max(3);
-        let door_x = bx + bw as isize / 2 - door_w as isize / 2;
-        let door_top = ground_y as isize - door_h as isize;
-        let door_col = Color::Rgb(14, 10, 6);
-        for py in door_top..ground_y as isize {
-            let row_from_top = (py - door_top) as usize;
-            for dx in 0..door_w as isize {
-                // arch: round top corners on first row
-                let is_corner = row_from_top == 0 && (dx == 0 || dx == door_w as isize - 1);
-                if !is_corner {
-                    set_px(buf, door_x + dx, py, door_col);
-                }
+        // Rain at three distances: longer, faster, brighter as it nears
+        for (layer, count, len, speed, a) in [(0i64, 0.9, 2, 62.0, 0.22), (1, 0.55, 4, 88.0, 0.32), (2, 0.18, 6, 120.0, 0.46)] {
+            for i in 0..(w / k * count * wet) as i64 {
+                let id = i + layer * 5000;
+                let fall = t * speed + rnd(id, 50) * 400.0;
+                let span = h / k + 12.0;
+                let y = fall % span - 8.0;
+                let x = rnd(id + (fall / span) as i64 * 77, 51) * (w / k + 20.0) - y * 0.16;
+                let near = warmth(x * k, y * k).min(1.0);
+                for j in 0..len { for dx in 0..size { for dy in 0..size { cv.blend(((x - j as f32 * 0.16) * k) as i32 + dx, ((y + j as f32) * k) as i32 + dy, mix(c(0x9CB4E8), c(0xFFDCA0), near), a); } } }
             }
         }
     }
+    cv.into_buf(buf);
 }
 
-pub(super) fn fill_rain(buf: &mut PixBuf, pw: usize, ph: usize, tick: u64) {
-    let ground_y = ph * 88 / 100;
-
-    // Sky
-    for py in 0..ground_y {
-        let frac = py as f64 / ground_y as f64;
-        for ppx in 0..pw {
-            buf[py][ppx] = Some(Color::Rgb((8.0 + frac*6.0) as u8, (12.0 + frac*8.0) as u8, (22.0 + frac*12.0) as u8));
+#[allow(clippy::too_many_arguments)]
+fn house(cv: &mut Canvas, i: i64, x: i32, wide: i32, street: i32, size: i32, t: f32, evening: f32, wet: f32, warmth: &impl Fn(f32, f32) -> f32) {
+    let floors = 2 + (rnd(i, 21) > 0.25) as i32 + (rnd(i, 21) > 0.80) as i32;
+    let tall = floors * 12 + 1;
+    let top = street - tall * size;
+    let wall = [c(0xD8BE98), c(0xC89A84), c(0xA8B49C), c(0xD4AA78), c(0xB09AB0)][(rnd(i, 22) * 5.0) as usize % 5];
+    let beam = c(0x4A2E28);
+    let stone = c(0x7C7A8C);
+    let part = |cv: &mut Canvas, dx: i32, dy: i32, w: i32, h: i32, col: C| {
+        for py in dy..dy + h { for px in dx..dx + w {
+            let (sx, sy) = (x + px * size, top + py * size);
+            let l = warmth(sx as f32, sy as f32);
+            let step = (l * 6.0).round() / 6.0;
+            cv.rect(sx, sy, size, size, [col[0] * (0.30 + 0.78 * step), col[1] * (0.33 + 0.55 * step), col[2] * (0.50 + 0.22 * step)]);
+        } }
+    };
+    for py in 0..tall { for px in 0..wide {
+        let ground = py >= tall - 12;
+        let mut col = if ground { stone } else { wall };
+        if ground {
+            let off = px + (py / 3 % 2) * 3;
+            col = scale(col, if py % 3 == 2 || off % 6 == 5 { 0.62 } else { 0.85 + 0.25 * rnd((off / 6 + py / 3 * 71) as i64 + i * 500, 23) });
+        } else if rnd((px + py * 91) as i64 + i * 700, 24) > 0.93 { col = scale(col, 0.88); }
+        part(cv, px, py, 1, 1, col);
+    } }
+    // Timber frame
+    part(cv, 0, 0, 1, tall, scale(beam, 0.8));
+    part(cv, wide - 1, 0, 1, tall, beam);
+    for f in 0..floors { part(cv, 0, f * 12, wide, 1, beam); part(cv, 0, f * 12 + 11, wide, 1, scale(beam, 1.3)); }
+    for f in 0..floors - 1 { for j in 0..6 { part(cv, 1 + j / 2, f * 12 + 5 + j, 1, 1, beam); part(cv, wide - 2 - j / 2, f * 12 + 5 + j, 1, 1, beam); } }
+    // Roof
+    let tile = [c(0x8A4A4A), c(0x4E5A7E), c(0x6A5A52), c(0x7A4A68)][(rnd(i, 25) * 4.0) as usize % 4];
+    let rise = wide * 2 / 5;
+    for j in 0..rise {
+        let inset = (j as f32 * wide as f32 / 2.0 / rise as f32) as i32 - 1;
+        for px in inset..wide - inset { part(cv, px, -j - 1, 1, 1, scale(tile, if (px + j / 2 * 2) % 4 == 0 { 0.60 } else if j % 2 == 0 { 0.95 } else { 0.76 })); }
+        // Wet highlight along the left slope
+        if wet > 0.3 { part(cv, inset, -j - 1, 1, 1, scale(c(0xA8B8E8), 0.9)); }
+    }
+    if rnd(i, 26) > 0.3 {
+        let cx = wide * 3 / 4 - 2;
+        part(cv, cx, -rise + 1, 4, 7, c(0x8A5A50));
+        part(cv, cx - 1, -rise, 6, 1, c(0xA87868));
+        for n in 0..9 {
+            let u = (n as f32 + (t * 1.1).fract()) / 9.0;
+            let sx = x + cx * size + ((2.0 + u * 9.0 + 1.5 * (u * 6.0 + t * 0.4).sin()) * size as f32) as i32;
+            let sy = top - (rise as f32 + 2.0 + u * 15.0) as i32 * size;
+            let r = 1 + (u * 2.5) as i32;
+            for dy in 0..r { for dx in 0..r { if rnd(n as i64 * 9 + (dx + dy * 3) as i64, 27) > u * 0.6 { for q in 0..size * size { cv.blend(sx + dx * size + q % size, sy + dy * size + q / size, c(0x9A9CC0), 0.40 * (1.0 - u)); } } } }
         }
     }
-
-    // Cobblestone ground
-    let cobble_h = (ph / 22).max(2);
-    let cobble_w = (pw / 14).max(3);
-    for py in ground_y..ph {
-        for ppx in 0..pw {
-            let row     = (py - ground_y) / cobble_h;
-            let offset  = if row % 2 == 0 { 0 } else { cobble_w / 2 };
-            let col_b   = (ppx + offset) % cobble_w;
-            let row_b   = (py - ground_y) % cobble_h;
-            buf[py][ppx] = Some(if row_b == 0 || col_b == 0 {
-                Color::Rgb(14, 16, 14) // mortar
-            } else {
-                let v = hash(((row * 89 + (ppx + offset) / cobble_w) as u64).wrapping_add(301));
-                Color::Rgb(
-                    42u8.saturating_add((v % 22) as u8),
-                    46u8.saturating_add(((v >> 4) % 20) as u8),
-                    40u8.saturating_add(((v >> 8) % 16) as u8),
-                )
-            });
-        }
-    }
-
-    draw_mountains_and_buildings(buf, pw, ph);
-
-    let speed = 3usize;
-    let spacing = 12usize;
-    for ppx in 0..pw {
-        let col_offset = (hash(ppx as u64 + 7) % spacing as u64) as usize;
-        let streak = 3 + (hash(ppx as u64 + 99) % 4) as usize;
-        let base = (tick as usize * speed + col_offset * ph / spacing) % ph;
-        for s in 0..streak {
-            let py = (base + s) % ph;
-            if py < ground_y {
-                let alpha = 1.0 - s as f64 / streak as f64;
-                buf[py][ppx] = Some(Color::Rgb((80.0*alpha) as u8, (130.0*alpha) as u8, (255.0*alpha) as u8));
+    // Windows: each has its own moment to light up
+    let lit = |id: i64| rnd(id, 28) < 0.16 + 0.84 * evening;
+    let pane = |cv: &mut Canvas, id: i64, dx: i32, dy: i32, w: i32, h: i32| {
+        part(cv, dx - 1, dy - 1, w + 2, h + 2, scale(beam, 1.5));
+        let on = lit(id);
+        let hue = [c(0xFFC85A), c(0xFFB044), c(0xFFDC8A)][(rnd(id, 29) * 3.0) as usize % 3];
+        for py in 0..h { for px in 0..w {
+            let bar = px == w / 2 || py == h / 2;
+            let col = if on { if bar { scale(hue, 0.50) } else { scale(hue, 1.08 - 0.05 * py as f32) } } else if bar { c(0x2E2A40) } else if px + py < 3 { c(0x6A7AA8) } else { c(0x343E66) };
+            cv.rect(x + (dx + px) * size, top + (dy + py) * size, size, size, col);
+        } }
+        if on {
+            cv.glow(x as f32 + (dx as f32 + w as f32 * 0.5) * size as f32, top as f32 + (dy as f32 + h as f32 * 0.5) * size as f32, 8.0 * size as f32, c(0xFFA040), 0.20);
+            // Somebody is home
+            let pace = wander(t * 0.12, 600 + id as u64);
+            if rnd(id, 31) > 0.62 && pace > 0.35 {
+                let px = ((pace - 0.35) * 1.5 * (w - 2) as f32) as i32;
+                cv.rect(x + (dx + px) * size, top + (dy + h - 3) * size, 2 * size, 3 * size, c(0x6A3A30));
+                cv.rect(x + (dx + px) * size, top + (dy + h - 4) * size, 2 * size, size, c(0x7A4838));
             }
         }
-    }
-
-    // Puddle ripples on cobblestones
-    for py in ground_y..ph {
-        for ppx in 0..pw {
-            let ripple = (ppx as f64 * 0.4 + tick as f64 * 0.15).sin();
-            if ripple > 0.7 { buf[py][ppx] = Some(Color::Rgb(28, 52, 75)); }
+        if rnd(id, 32) > 0.5 {
+            part(cv, dx - 1, dy + h + 1, w + 2, 1, c(0x8A5A3A));
+            for px in 0..w + 2 { if rnd(id * 20 + px as i64, 33) > 0.25 { part(cv, dx - 1 + px, dy + h, 1, 1, [c(0x5A9A4A), c(0xE85A6A), c(0xF2C04A)][(rnd(id * 20 + px as i64, 34) * 3.0) as usize % 3]); } }
         }
+    };
+    let cols = (wide - 4) / 10;
+    let gap = (wide - cols * 5) / (cols + 1);
+    for f in 0..floors - 1 { for n in 0..cols { pane(cv, i * 40 + (f * 5 + n) as i64, gap + n * (5 + gap), f * 12 + 3, 5, 6); } }
+    let y = (floors - 1) * 12 + 2;
+    // Shop front or front door
+    if rnd(i, 35) > 0.5 {
+        pane(cv, i * 40 + 30, 3, y + 2, wide - 14, 6);
+        let cloth = [c(0xC84A48), c(0x3E7A6A), c(0xD89A3A)][(rnd(i, 36) * 3.0) as usize % 3];
+        for px in 0..wide - 12 { let col = if px / 2 % 2 == 0 { cloth } else { c(0xE8DCC8) }; part(cv, 2 + px, y - 1, 1, 2, col); if px / 2 % 2 == 0 { part(cv, 2 + px, y + 1, 1, 1, scale(col, 0.8)); } }
+    } else {
+        pane(cv, i * 40 + 31, 4, y + 2, 5, 5);
     }
+    let door = [c(0x7A3A34), c(0x34586A), c(0x4E6A3E)][(rnd(i, 37) * 3.0) as usize % 3];
+    part(cv, wide - 9, y, 6, 10, beam);
+    part(cv, wide - 8, y + 1, 4, 9, door);
+    part(cv, wide - 8, y + 1, 4, 2, c(0xC89A50));
+    part(cv, wide - 5, y + 6, 1, 1, c(0xF2D080));
+}
+
+/// Someone walks home now and then; the umbrella closes when the rain does.
+fn walker(cv: &mut Canvas, w: f32, street: f32, k: f32, size: i32, t: f32, wet: f32) {
+    let lap = (t + 9.0) / 46.0;
+    let (n, u) = (lap as i64, lap.fract() * 46.0 / 30.0);
+    if u > 1.0 { return; }
+    let left = n % 2 == 1;
+    let x = if left { lerp(w + 8.0 * k, -14.0 * k, u) } else { lerp(-14.0 * k, w + 8.0 * k, u) } as i32;
+    let step = (t * 3.0) as i32 % 2;
+    let y = street as i32 - 14 * size - step * size / 2;
+    let tint = [c(0xD84A4A), c(0xE8B040), c(0x4A8AC0)][(rnd(n, 60) * 3.0) as usize % 3];
+    cv.sprite(x, y, size, left, &WALKER[..15], |ch| Some(match ch {
+        'u' | 'U' | 'k' if wet < 0.3 => return None,
+        'u' => tint, 'U' => scale(tint, 0.75), 'k' => c(0x1A1A2A), 'h' => c(0xD8A888), 'c' => c(0x3A3450), _ => return None,
+    }));
+    let foot = y + 15 * size;
+    let (a, b) = if step == 0 { (2, 5) } else { (3, 4) };
+    for dx in [a, b] { cv.rect(x + dx * size, foot, size, size, c(0x1A1826)); cv.rect(x + dx * size, foot + size, 2 * size, size, c(0x0E0C18)); }
+}
+
+fn cat(cv: &mut Canvas, w: f32, street: f32, size: i32, t: f32) {
+    let (x, y) = ((w * 0.47) as i32, street as i32 - 10 * size);
+    let blink = wander(t * 0.8, 61) > 0.85;
+    cv.sprite(x, y, size, false, &CAT, |ch| Some(match ch { 'e' if !blink => c(0xF2E04A), 'f' | 'e' => c(0x15131F), 'n' => c(0xF0F0F0), _ => return None }));
+    let lift = (2.0 * (t * 0.9).sin()).round() as i32;
+    for (dx, dy) in [(2, 11), (1, 10), (0, 9), (0, 8 + lift.min(0)), (lift.max(0) - 1, 7)] { cv.rect(x + dx * size, y + dy * size, size, size, c(0x15131F)); }
+    cv.rect(x + 9 * size, y + 8 * size, size, 2 * size, c(0xE8E4F0));
 }

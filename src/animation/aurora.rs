@@ -1,143 +1,167 @@
-use super::*;
+//! Northern lights over a frozen lake. They start as a faint glow and build through a focus
+//! session; on breaks someone comes out of the cabin with the dog to watch them fade.
 
-fn draw_snow_landscape(buf: &mut PixBuf, pw: usize, ph: usize) {
-    let base_ground = ph * 84 / 100;
-    let pi = std::f64::consts::PI;
+use super::{Cue, PixBuf, kit::*};
 
-    // Per-column ground height — gentle rolling hills
-    let ground_at = |ppx: usize| -> usize {
-        let xf = ppx as f64 / pw as f64;
-        let h1 = ((xf * pi * 2.3).sin() * 0.5 + 0.5) * ph as f64 * 0.035;
-        let h2 = ((xf * pi * 4.7 + 0.8).sin() * 0.5 + 0.5) * ph as f64 * 0.018;
-        let noise = (hash(ppx as u64 * 17 + 333) % 4) as f64;
-        ((base_ground as f64) - h1 - h2 - noise).max(0.0) as usize
-    };
+const CABIN: [&str; 17] = [
+    ".................cc.......",
+    ".................cc.......",
+    "...........ss....cc.......",
+    ".........ssssss..cc.......",
+    ".......ssssssssss.c.......",
+    ".....ssssrrrrrrssss.......",
+    "...ssssrrbbbbbbrrssss.....",
+    ".ssssrrbbbbyybbbbrrssss...",
+    "sssrrbbbbbbyybbbbbbrrsss..",
+    "..rbbbbbbbbbbbbbbbbbbr....",
+    "..bBBBBBBBBBBBBBBBBBBb....",
+    "..bbyyyybbbddddbbyyyyb....",
+    "..bByyyyBBBddddBByyyyB....",
+    "..bbyyyybbbddddbbyyyyb....",
+    "..bByyyyBBBddgdBByyyyB....",
+    "..bbbbbbbbbddddbbbbbbb....",
+    "..BBBBBBBBBddddBBBBBBB....",
+];
+const FOLK: [&str; 9] = [".rr........", ".rr........", ".pp........", "jjjj.......", "jjjj....o.o", "jjjj.o..ooo", ".bb..ooooo.", ".bb..ooooo.", ".bb..o.o.o."];
 
-    // Helper: draw a mountain range with gradient base
-    let draw_range = |buf: &mut PixBuf, base: usize, amp1: f64, freq1: f64, phase1: f64,
-                                                       amp2: f64, freq2: f64, phase2: f64,
-                      rock: (u8,u8,u8), snow_frac: f64| {
-        for ppx in 0..pw {
-            let xf  = ppx as f64 / pw as f64;
-            let h1  = ((xf * pi * freq1 + phase1).sin() * 0.5 + 0.5) * ph as f64 * amp1;
-            let h2  = ((xf * pi * freq2 + phase2).sin() * 0.5 + 0.5) * ph as f64 * amp2;
-            let ht  = (h1 + h2) as usize;
-            if ht == 0 { continue; }
+pub(super) fn fill_aurora(buf: &mut PixBuf, pw: usize, ph: usize, cue: &Cue) {
+    let mut cv = Canvas::new(pw, ph);
+    let (w, h) = (pw as f32, ph as f32);
+    let t = cue.tick as f32 * 0.1;
+    let size = unit(ph);
+    let k = size as f32;
+    let power = lerp(0.22, 1.0, ease(0.0, 0.9, journey(cue)));
+    let shore = h * 0.64;
 
-            // Per-column noise on the base — breaks up the hard horizontal edge
-            let base_noise = (hash(ppx as u64 * 13 + base as u64 * 7 + 444) % 7) as usize;
-            let base_y  = (base + base_noise).min(ph);
-            let top     = base_y.saturating_sub(ht);
-            let snow_ln = top + (ht as f64 * snow_frac) as usize;
-            let fade_h  = ((ht / 5) + 3).min(ht);
-            let fade_y  = base_y.saturating_sub(fade_h);
+    cv.fill(|px, py| {
+        let v = band(py as f32 / shore, 10.0, px / size, py / size);
+        let col = ramp(&[c(0x050818), c(0x0A1230), c(0x13224C), c(0x1F3A66)], v);
+        let id = px as i64 + py as i64 * 4099;
+        if rnd(id, 1) > 0.988 { return mix(col, c(0xFFFFFF), 0.2 + 0.65 * wander(t * 0.8, id as u64 % 97 + 300)); }
+        col
+    });
 
-            for py in top..base_y {
-                if py >= buf.len() || ppx >= buf[0].len() { continue; }
-                let noise = (hash(ppx as u64 * 5 + py as u64 * 9 + 1234) % 6) as f64 * 0.5;
-                buf[py][ppx] = Some(if py < snow_ln {
-                    let b = (py - top) as f64 / (snow_ln - top).max(1) as f64;
-                    Color::Rgb((220.0 - b*25.0 + noise) as u8, (232.0 - b*22.0 + noise) as u8, (248.0 - b*14.0) as u8)
-                } else if py < fade_y {
-                    Color::Rgb(
-                        (rock.0 as f64 + noise) as u8,
-                        (rock.1 as f64 + noise) as u8,
-                        (rock.2 as f64 + noise) as u8,
-                    )
-                } else {
-                    // Gradient: rock → snow colour, with per-pixel noise for rough edge
-                    let f = (py - fade_y) as f64 / fade_h as f64;
-                    let n2 = (hash(ppx as u64 * 3 + py as u64 * 17 + 5678) % 10) as f64;
-                    Color::Rgb(
-                        (rock.0 as f64 + f * (190.0 - rock.0 as f64) + n2) as u8,
-                        (rock.1 as f64 + f * (205.0 - rock.1 as f64) + n2) as u8,
-                        (rock.2 as f64 + f * (222.0 - rock.2 as f64) + n2) as u8,
-                    )
-                });
+    // Curtains: each column of sky carries a ray that rises from a drifting, folded hem
+    let tints = [c(0xD8FFD0), c(0x5CFFA0), c(0x2CE0A0), c(0x22A8B8), c(0x5A64E0), c(0x9A44D0)];
+    for curtain in 0..3u64 {
+        let i = curtain as f32;
+        let strength = power * [1.0, 0.80, 0.62][curtain as usize] * ease(i * 0.22, i * 0.22 + 0.30, power);
+        if strength <= 0.01 { continue; }
+        for col in 0..=cv.w / size {
+            let x = col as f32;
+            let slow = t * 0.10;
+            // Folds bunch the rays up where the curtain turns away from us
+            let fold = (x / (21.0 + 6.0 * i) + i * 2.0 + slow * 0.8 + 1.3 * (x / 47.0 - slow * 0.5 + i).sin()).sin();
+            let hem = h / k * (0.50 - 0.115 * i) + 5.5 * fold + 8.0 * (noise(x / 40.0 + slow * 0.4, i * 7.0, 10) - 0.5);
+            let ray = noise(x / 1.7 + i * 50.0, t * 0.55, 11 + curtain) * 0.55 + noise(x / 6.0 - slow * 2.0, t * 0.25, 14 + curtain) * 0.45;
+            let patch = ease(0.22, 0.62, noise(x / 33.0 - slow * 0.7, i * 3.0 + t * 0.035, 17));
+            let tall = h / k * (0.20 + 0.36 * ray) * (0.75 + 0.35 * power);
+            let glow = strength * patch * (0.35 + 0.85 * ray) * (1.0 + 0.35 * fold.abs());
+            for j in 0..tall as i32 {
+                let v = j as f32 / tall;
+                let a = glow * (1.0 - v).powf(1.35) * if j == 0 { 0.65 } else { 1.0 };
+                let py = (hem * k) as i32 - j * size;
+                let a = band(a.min(1.0) * 0.92, 9.0, col, py.div_euclid(size));
+                if a <= 0.0 { continue; }
+                let tint = ramp(&tints, (v * 1.15).min(1.0));
+                for dy in 0..size { for dx in 0..size { cv.blend(col * size + dx, py + dy, tint, a); } }
             }
         }
-    };
+    }
 
-    // Distant range — more snow, lighter rock
-    draw_range(buf, ph * 76 / 100, 0.14, 2.2, 0.0, 0.06, 4.3, 0.8, (22, 28, 48), 0.52);
-    // Close range — more snow, heavier mountains
-    draw_range(buf, base_ground,   0.24, 1.5, 0.5, 0.10, 3.1, 1.3, (8, 11, 20),  0.40);
-
-    // Snow ground — per-column hill height
-    for ppx in 0..pw {
-        let gy = ground_at(ppx);
-        for py in gy..ph {
-            if py >= buf.len() || ppx >= buf[0].len() { continue; }
-            let depth    = (py - gy) as f64 / (ph - gy).max(1) as f64;
-            let aurora_t = (1.0 - depth) * 16.0;
-            let v        = hash((ppx as u64 * 5).wrapping_add(py as u64 * 13).wrapping_add(9999));
-            let noise    = (v % 6) as f64 * 0.5;
-            let bright   = 182.0 + depth * 22.0;
-            buf[py][ppx] = Some(Color::Rgb(
-                (bright + noise) as u8,
-                (bright + aurora_t + noise) as u8,
-                (bright + aurora_t * 1.6 + noise + 10.0).min(255.0) as u8,
-            ));
+    // Two ranges of snowy mountains, tinted by the light above
+    let wash = mix(c(0x8FA8D8), c(0x8FF0D0), power * 0.55);
+    for (n, (base, tall, wide)) in [(0.60, 0.25, 25.0), (0.645, 0.15, 15.0)].into_iter().enumerate() {
+        let top = |x: f32| {
+            let p = noise(x / wide, 3.0, 30 + n as u64);
+            h * (base - tall * (1.0 - (2.0 * p - 1.0).abs()).powf(1.5)) - 2.0 * k * noise(x / 3.0, 0.0, 33)
+        };
+        for px in 0..cv.w {
+            let x = (px / size) as f32 + 200.0;
+            let y0 = top(x);
+            let lit = top(x + 1.0) < y0; // faces left, towards the brighter sky
+            for py in y0 as i32..=shore as i32 {
+                let d = (py as f32 - y0) / k;
+                let streak = noise(x / 2.2 + d * if lit { 0.35 } else { -0.35 }, d / 5.0, 36);
+                let snowy = streak > 0.16 + d * 0.030;
+                let col = if snowy { scale(wash, if lit { 0.78 } else { 0.50 }) } else { scale(c(0x2C3A62), if lit { 0.95 } else { 0.72 }) };
+                cv.set(px, py, mix(col, c(0x1F3A66), if n == 0 { 0.38 } else { 0.12 }));
+            }
         }
     }
+    // Forest along the far shore
+    for i in 0..(w / (3.4 * k)) as i64 {
+        let x = i as f32 * 3.4 * k + 2.0 * k * rnd(i, 40);
+        let tall = lerp(4.0, 10.0, noise(i as f32 / 4.0, 0.0, 41)) as i32;
+        for j in 0..tall { let r = j * 2 / 5; cv.rect(x as i32 - r * size, shore as i32 - (tall - j) * size, (2 * r + 1) * size, size, c(0x101F36)); }
+    }
+
+    // Frozen lake
+    cv.reflect(shore as i32, 1.7, 0.74, c(0x16284C), 0.22, |x, d| 1.6 * k * (noise(x as f32 / k / 11.0, d as f32 / k * 0.8, 45) - 0.5) * (1.0 + d as f32 / k * 0.06));
+    for py in shore as i32..cv.h { for px in 0..cv.w {
+        let d = (py as f32 - shore) / k;
+        let x = (px as f32 - w * 0.5) / k / (0.5 + d * 0.045);
+        if rough(x / 13.0, d / 2.6, 46) > 0.66 { cv.blend(px, py, scale(wash, 0.62), 0.62); }
+        else if (noise(x / 9.0, d / 4.0, 48) - 0.5).abs() < 0.012 { cv.blend(px, py, c(0xB8E8F0), 0.35); }
+    } }
+
+    // Near bank
+    let bank = |x: f32| h * 0.865 - 3.0 * k * (x / w * 5.0 + 0.6).sin() - 2.0 * k * noise(x / k / 15.0, 0.0, 50);
+    for px in 0..cv.w {
+        let y0 = bank(px as f32);
+        for py in y0 as i32..cv.h {
+            let d = (py as f32 - y0) / k;
+            let drift = noise(px as f32 / k / 17.0, d / 3.2, 51);
+            let col = scale(wash, if d < 1.0 { 0.98 } else { 0.62 + 0.22 * band(drift, 3.0, px / size, py / size) - d * 0.010 });
+            cv.set(px, py, mix(col, c(0x3A4A86), 0.22));
+        }
+    }
+    for (i, fx) in [0.03, 0.10, 0.185, 0.27, 0.80, 0.885, 0.96].into_iter().enumerate() {
+        let x = w * fx;
+        cv.pine(x, bank(x) + k * (2.0 + 5.0 * rnd(i as i64, 55)), k * lerp(19.0, 38.0, rnd(i as i64, 56)), size, c(0x0F2230), Some(scale(wash, 0.86)));
+    }
+    cabin(&mut cv, w, &bank, k, size, t, cue, wash);
+
+    for i in 0..(w * h / (260.0 * k * k)) as i64 {
+        let near = rnd(i, 70);
+        let fall = t * lerp(2.0, 5.5, near) + rnd(i, 71) * h / k;
+        let x = rnd(i, 72) * w + 3.0 * k * (t * 0.5 + i as f32).sin();
+        cv.blend(x as i32, ((fall * k) % h) as i32, c(0xF0F8FF), lerp(0.30, 0.85, near));
+    }
+    cv.into_buf(buf);
 }
 
-pub(super) fn fill_aurora(buf: &mut PixBuf, pw: usize, ph: usize, tick: u64) {
-    let t = tick as f64 * 0.04;
-    for py in 0..ph {
-        for ppx in 0..pw {
-            let frac = py as f64 / ph as f64;
-            buf[py][ppx] = Some(Color::Rgb((3.0+frac*5.0) as u8, (5.0+frac*8.0) as u8, (15.0+frac*20.0) as u8));
-        }
+#[allow(clippy::too_many_arguments)]
+fn cabin(cv: &mut Canvas, w: f32, bank: &impl Fn(f32) -> f32, k: f32, size: i32, t: f32, cue: &Cue, wash: C) {
+    let x = w * 0.60;
+    let foot = bank(x + 12.0 * k) + 4.0 * k;
+    let (left, top) = (x as i32, foot as i32 - 17 * size);
+    for i in 0..26 {
+        let u = (i as f32 + (t * 1.6).fract()) / 26.0;
+        let id = i as i64 - (t * 1.6) as i64;
+        let (sx, sy) = (x + 18.0 * k + (u * u * 22.0 + 2.0 * (u * 8.0 - t * 0.4).sin()) * k, top as f32 - u * 30.0 * k);
+        let r = k * (0.9 + 3.0 * u);
+        for py in (sy - r) as i32..=(sy + r) as i32 { for px in (sx - r) as i32..=(sx + r) as i32 {
+            if (px as f32 - sx).powi(2) + (py as f32 - sy).powi(2) < r * r && rnd((px / size + py / size * 211) as i64 + id * 5, 60) > u * 0.8 { cv.blend(px, py, c(0x9AACD0), 0.42 * (1.0 - u)); }
+        } }
     }
-    let aurora_h = ph * 7 / 10;
-    let band_colors: [(u8,u8,u8); 4] = [(20,200,120),(40,180,220),(100,60,220),(20,220,160)];
-    for ppx in 0..pw {
-        let x = ppx as f64 / pw as f64;
-        for band in 0..4u32 {
-            let b = band as f64;
-            let cx = (b * 0.27 + t * (0.3 + b * 0.1)).sin() * 0.5 + 0.5;
-            let width = 0.12 + (t * 0.07 + b).sin() * 0.05;
-            let dist = (x - cx).abs();
-            if dist < width {
-                let intensity = (1.0 - dist / width).powi(2);
-                let band_h = (aurora_h as f64 * (0.4 + intensity * 0.5)) as usize;
-                let bottom_f = aurora_h as f64
-                    + (b * 1.7 + t * 0.05).sin()               * ph as f64 * 0.10
-                    + (ppx as f64 * 0.03 + t * 0.18 + b * 2.1).sin() * ph as f64 * 0.07
-                    + (ppx as f64 * 0.09 + t * 0.31 + b * 0.9).sin() * ph as f64 * 0.04
-                    + (ppx as f64 * 0.23 + t * 0.14 + b * 3.3).sin() * ph as f64 * 0.02;
-                let bottom = (bottom_f as isize).clamp(0, ph as isize) as usize;
-                let top = bottom.saturating_sub(band_h);
-                let (r, g, bl) = band_colors[band as usize % band_colors.len()];
-                for py in top..bottom.min(ph) {
-                    let depth = if band_h > 0 { (py - top) as f64 / band_h as f64 } else { 0.0 };
-                    let alpha = intensity * (1.0 - depth * 0.7);
-                    let existing = buf[py][ppx];
-                    let (er, eg, eb) = match existing {
-                        Some(Color::Rgb(a, b, c)) => (a as f64, b as f64, c as f64),
-                        _ => (0.0, 0.0, 0.0),
-                    };
-                    buf[py][ppx] = Some(Color::Rgb(
-                        (er + r as f64 * alpha).min(255.0) as u8,
-                        (eg + g as f64 * alpha).min(255.0) as u8,
-                        (eb + bl as f64 * alpha).min(255.0) as u8,
-                    ));
-                }
-            }
-        }
+    let flick = 0.93 + 0.10 * wander(t * 2.0, 61);
+    let open = cue.resting;
+    cv.sprite(left, top, size, false, &CABIN, |ch| Some(match ch {
+        's' => scale(wash, 1.02), 'r' => c(0x3A2430), 'b' => c(0x7A4A34), 'B' => c(0x623826), 'c' => c(0x5C5468),
+        'y' => scale(c(0xFFC04A), flick), 'd' | 'g' if open => scale(c(0xFFD070), flick), 'd' => c(0x8A3A30), 'g' => c(0xE8C060), _ => return None,
+    }));
+    for (dx, wide) in [(4, 4), (17, 4)] { cv.rect(left + dx * size + wide * size / 2, top + 11 * size, 1.max(size / 2), 4 * size, c(0x623826)); }
+    for (gx, gy) in [(6.0, 13.0), (19.0, 13.0)] { cv.glow(x + gx * k, top as f32 + gy * k, 11.0 * k, c(0xFFA03A), 0.30 * flick); }
+    // Warm light on the snow from the windows, and the door when it is open
+    for (dx, wide, on) in [(4, 4, true), (11, 4, open), (17, 4, true)] {
+        if !on { continue; }
+        for j in 0..6 { for i in 0..(wide + j) * size { cv.blend(left + dx * size + i - j * size / 2, foot as i32 + j * size, c(0xFFB850), 0.40 - 0.06 * j as f32); if size > 1 { cv.blend(left + dx * size + i - j * size / 2, foot as i32 + j * size + 1, c(0xFFB850), 0.40 - 0.06 * j as f32); } } }
     }
-    for i in 0..(pw * ph / 60).max(5) {
-        let seed = hash(i as u64 + 5555);
-        let sx = (seed % pw as u64) as usize;
-        let sy = (seed >> 8) as usize % (ph / 2).max(1);
-        let tw = ((tick as f64 * 0.1 + i as f64 * 1.3).sin() * 0.4 + 0.6) * 160.0;
-        let v = tw as u8;
-        if let Some(Color::Rgb(er, eg, eb)) = buf[sy][sx] {
-            if (er as u16 + eg as u16 + eb as u16) < 150 {
-                buf[sy][sx] = Some(Color::Rgb(v, v, v));
-            }
-        }
+    if open {
+        let wag = ((t * 4.0) as i32 % 2) * size;
+        let (fx, fy) = (left - 15 * size, foot as i32 - 5 * size);
+        cv.sprite(fx, fy, size, false, &FOLK, |ch| Some(match ch { 'r' => c(0xD84A44), 'p' => c(0xE8B48C), 'j' => c(0x3A5AA0), 'b' => c(0x2A2438), 'o' => c(0xC88A4A), _ => return None }));
+        cv.rect(fx + 4 * size, fy + 5 * size - wag, size, size, c(0xC88A4A));
     }
-    draw_snow_landscape(buf, pw, ph);
 }
